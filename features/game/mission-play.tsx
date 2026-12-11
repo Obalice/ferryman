@@ -61,19 +61,20 @@ export function MissionPlay({
           const { locationX, locationY } = e.nativeEvent
           setGame((g) => dragStart(g, locationX / scale.current, locationY / scale.current))
         },
+        // Read dx/dy straight away: React Native resets the gesture object as soon as the handler returns,
+        // and the state updaters below run later.
         onPanResponderMove: (_, gesture) => {
-          setGame((g) =>
-            g.drag ? dragMove(g, g.drag.x0 + gesture.dx / scale.current, g.drag.y0 + gesture.dy / scale.current) : g,
-          )
+          const dx = gesture.dx / scale.current
+          const dy = gesture.dy / scale.current
+          setGame((g) => (g.drag ? dragMove(g, g.drag.x0 + dx, g.drag.y0 + dy) : g))
         },
         // Use the finger's final position, so a quick flick is not cut short by a missed move event.
-        onPanResponderRelease: (_, gesture) =>
-          setGame((g) =>
-            release(
-              g.drag ? dragMove(g, g.drag.x0 + gesture.dx / scale.current, g.drag.y0 + gesture.dy / scale.current) : g,
-              Date.now(),
-            ),
-          ),
+        onPanResponderRelease: (_, gesture) => {
+          const dx = gesture.dx / scale.current
+          const dy = gesture.dy / scale.current
+          const at = Date.now()
+          setGame((g) => release(g.drag ? dragMove(g, g.drag.x0 + dx, g.drag.y0 + dy) : g, at))
+        },
         onPanResponderTerminationRequest: () => false,
         onShouldBlockNativeResponder: () => true,
         onPanResponderTerminate: () => setGame((g) => dragCancel(g)),
