@@ -46,8 +46,6 @@ export interface Level {
   r: number
   rings: Mover[]
   rocks: Rock[]
-  /** Satellites available for the attempt. */
-  supply: number
 }
 
 export interface RingState {
@@ -89,7 +87,8 @@ export interface GameState {
   drag: Drag | null
   elapsed: number
   last: (Outcome & { at: number }) | null
-  left: number
+  /** Satellites launched so far. Free play: there is no limit. */
+  launched: number
   level: Level
   message: string
   misses: number
@@ -100,7 +99,7 @@ export interface GameState {
   sat: Point | null
   shot: Shot | null
   startedAt: number | null
-  status: 'playing' | 'won' | 'scrubbed'
+  status: 'playing' | 'won'
 }
 
 export function posOf(o: Mover, tSeconds: number): Point {
@@ -123,7 +122,7 @@ export function init(level: Level, message = ''): GameState {
     drag: null,
     elapsed: 0,
     last: null,
-    left: level.supply,
+    launched: 0,
     level,
     message,
     misses: 0,
@@ -166,7 +165,7 @@ function launch(s: GameState, p: { len: number; ux: number; uy: number }, now: n
   return {
     ...s,
     drag: null,
-    left: s.left - 1,
+    launched: s.launched + 1,
     queued: null,
     sat: { ...LAUNCH },
     shot: {
@@ -187,7 +186,7 @@ function launch(s: GameState, p: { len: number; ux: number; uy: number }, now: n
 /** Let go: launches a satellite if the pull was long enough. A release during a flight is held and fired next. */
 export function release(s: GameState, now: number): GameState {
   const p = pull(s.drag)
-  if (!p || p.len < 4 || s.status !== 'playing' || s.left <= 0) return { ...s, drag: null }
+  if (!p || p.len < 4 || s.status !== 'playing') return { ...s, drag: null }
   if (s.shot) return { ...s, drag: null, queued: p }
   return launch(s, p, now)
 }
@@ -218,17 +217,16 @@ function describeMiss(s: GameState, x: number, y: number, t: number): Outcome {
   return { how, kind: 'missed', km, x, y }
 }
 
-function messageFor(o: Outcome, left: number, done: boolean): string {
-  if (o.kind === 'parked') return done ? 'Link open.' : 'Parked. Next ring.'
-  const tail = left === 1 ? ' One satellite left.' : ''
+function messageFor(o: Outcome, done: boolean): string {
+  if (o.kind === 'parked') return done ? 'Link open. The obol crosses.' : 'Parked. Next ring.'
   if (o.kind === 'destroyed') {
-    if (o.by === 'debris') return 'Destroyed by debris. Time the gap.' + tail
-    if (o.by === 'the Moon') return 'Crashed into the Moon. Too much power.' + tail
-    return 'Burned up over Earth. Aim outward.' + tail
+    if (o.by === 'debris') return 'Destroyed by debris. Time the gap.'
+    if (o.by === 'the Moon') return 'Crashed into the Moon. Too much power.'
+    return 'Burned up over Earth. Aim outward.'
   }
-  if (o.how === 'lost' || o.km === null) return 'Lost in the void. Ease off the pull.' + tail
+  if (o.how === 'lost' || o.km === null) return 'Lost in the void. Ease off the pull.'
   const label = o.how.charAt(0).toUpperCase() + o.how.slice(1)
-  return `${label} by ${o.km.toLocaleString('en-US')} km.${tail}`
+  return `${label} by ${o.km.toLocaleString('en-US')} km.`
 }
 
 function settle(s: GameState, o: Outcome, now: number): GameState {
@@ -237,12 +235,12 @@ function settle(s: GameState, o: Outcome, now: number): GameState {
   if (o.kind === 'parked') rings = s.rings.map((r, i) => (i === o.ring ? { filled: true, x: o.x, y: o.y } : r))
   else misses += 1
   const won = rings.every((r) => r.filled)
-  const status: GameState['status'] = won ? 'won' : s.left <= 0 ? 'scrubbed' : 'playing'
+  const status: GameState['status'] = won ? 'won' : 'playing'
   const next: GameState = {
     ...s,
     elapsed: s.startedAt === null ? 0 : (now - s.startedAt) / 1000,
     last: { ...o, at: now },
-    message: status === 'scrubbed' ? 'Out of satellites. Launch scrubbed.' : messageFor(o, s.left, won),
+    message: messageFor(o, won),
     misses,
     rings,
     queued: null,
@@ -288,16 +286,18 @@ export function tick(s: GameState, now: number): GameState {
   return settle(s, describeMiss(s, x, y, t), now)
 }
 
+/** The most a mission can score: a perfect run plus the par bonus. The leaderboard rejects anything higher. */
+export const MAX_SCORE = 3500
+
 export interface Result {
   score: number
-  spare: number
   stars: 1 | 2 | 3
   underPar: boolean
 }
 
 export function result(s: GameState): Result {
   const underPar = s.elapsed <= s.level.par
-  const score = Math.max(100, Math.round(3000 - s.elapsed * 50 - s.misses * 100)) + (underPar ? 500 : 0) + s.left * 100
+  const score = Math.max(100, Math.round(3000 - s.elapsed * 50 - s.misses * 100)) + (underPar ? 500 : 0)
   const stars = underPar && s.misses <= 1 ? 3 : underPar || s.misses <= 3 ? 2 : 1
-  return { score, spare: s.left, stars, underPar }
+  return { score, stars, underPar }
 }

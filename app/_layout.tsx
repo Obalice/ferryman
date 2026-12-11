@@ -10,6 +10,7 @@ export default function RootLayout() {
       <Stack screenOptions={{ contentStyle: { backgroundColor: theme.bg }, headerShown: false }}>
         <Stack.Screen name="index" />
         <Stack.Screen name="mission/[id]" />
+        <Stack.Screen name="leaderboard" />
       </Stack>
       <StatusBar style="light" />
     </AppProviders>

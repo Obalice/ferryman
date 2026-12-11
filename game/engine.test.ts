@@ -1,8 +1,20 @@
 import { describe, expect, it } from 'vitest'
-import { dragMove, dragStart, FLIGHT_MS, init, LAUNCH, Level, release, result, tick, TRAVEL } from '@/game/engine'
+import {
+  dragMove,
+  dragStart,
+  FLIGHT_MS,
+  init,
+  LAUNCH,
+  Level,
+  MAX_SCORE,
+  release,
+  result,
+  tick,
+  TRAVEL,
+} from '@/game/engine'
 
 const ring = (x: number, y: number) => ({ mx: 0, my: 0, p: 0, x, y })
-const level: Level = { guide: 0.5, par: 30, r: 8, rings: [ring(78, 140), ring(112, 150)], rocks: [], supply: 5 }
+const level: Level = { guide: 0.5, par: 30, r: 8, rings: [ring(78, 140), ring(112, 150)], rocks: [] }
 
 /** Drag so the satellite is aimed to stop exactly on (tx, ty), then release and fly it out. */
 function fire(state: ReturnType<typeof init>, tx: number, ty: number, now: number) {
@@ -18,22 +30,22 @@ function fire(state: ReturnType<typeof init>, tx: number, ty: number, now: numbe
 }
 
 describe('engine', () => {
-  it('parks a well-aimed satellite and uses one from the supply', () => {
+  it('parks a well-aimed satellite', () => {
     const s = fire(init(level), 78, 140, 1000)
     expect(s.last?.kind).toBe('parked')
     expect(s.rings[0].filled).toBe(true)
-    expect(s.left).toBe(4)
+    expect(s.launched).toBe(1)
     expect(s.status).toBe('playing')
   })
 
-  it('wins when every ring is filled and scores spare satellites', () => {
+  it('wins when every ring is filled', () => {
     let s = fire(init(level), 78, 140, 1000)
     s = fire(s, 112, 150, 3000)
     expect(s.status).toBe('won')
     const r = result(s)
-    expect(r.spare).toBe(3)
     expect(r.stars).toBe(3)
     expect(r.score).toBeGreaterThan(3000)
+    expect(r.score).toBeLessThanOrEqual(MAX_SCORE)
   })
 
   it('says how a shot missed', () => {
@@ -43,11 +55,12 @@ describe('engine', () => {
     expect(s.misses).toBe(1)
   })
 
-  it('scrubs the launch when the supply runs out', () => {
+  it('is free play: misses never end the mission', () => {
     let s = init(level)
-    for (let i = 0; i < 5; i++) s = fire(s, 150, 200, 1000 + i * 2000)
-    expect(s.status).toBe('scrubbed')
-    expect(s.left).toBe(0)
+    for (let i = 0; i < 12; i++) s = fire(s, 150, 200, 1000 + i * 2000)
+    expect(s.status).toBe('playing')
+    expect(s.misses).toBe(12)
+    expect(s.launched).toBe(12)
   })
 
   it('destroys a satellite that flies into debris', () => {
@@ -69,11 +82,11 @@ describe('engine', () => {
     // second pull made and released while the first satellite is still coasting
     s = release(aim(s, 112, 150), 1300)
     expect(s.queued).not.toBeNull()
-    expect(s.left).toBe(4)
+    expect(s.launched).toBe(1)
     for (let t = 1316; t <= 1000 + FLIGHT_MS + 32; t += 16) s = tick(s, t)
     expect(s.rings[0].filled).toBe(true)
     expect(s.shot).not.toBeNull()
-    expect(s.left).toBe(3)
+    expect(s.launched).toBe(2)
     for (let t = 1000 + FLIGHT_MS + 48; t <= 1000 + FLIGHT_MS * 2 + 80; t += 16) s = tick(s, t)
     expect(s.status).toBe('won')
   })

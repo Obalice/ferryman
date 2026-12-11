@@ -6,6 +6,7 @@ import { ActionButton } from '@/components/action-button'
 import { useSeekerWallet } from '@/components/seeker-wallet-provider'
 import { theme } from '@/constants/theme'
 import { receiptMemo, receiptText } from '@/features/game/receipt'
+import { postScore } from '@/features/leaderboard/api'
 import { short } from '@/features/wallet/wallet-card'
 import { GameState, result } from '@/game/engine'
 import { lessons, Token } from '@/game/market'
@@ -34,7 +35,7 @@ export function MissionDebrief({
         </Text>
         <Text style={styles.points}>{r.score.toLocaleString('en-US')}</Text>
         <Text style={styles.detail}>
-          {game.elapsed.toFixed(1)}s · {game.misses} {game.misses === 1 ? 'miss' : 'misses'} · {r.spare} spare
+          {game.elapsed.toFixed(1)}s · {game.misses} {game.misses === 1 ? 'miss' : 'misses'}
           {r.underPar ? ' · par bonus' : ''}
         </Text>
       </View>
@@ -53,19 +54,21 @@ export function MissionDebrief({
         {account ? (
           <>
             <Text style={styles.body}>
-              Sign the receipt for this delivery as {short(account.address)}. Signing is free and moves no funds.
+              Sign the receipt for this delivery as {short(account.address)}. Signing is free and moves no funds. A
+              signed receipt for a run on live prices also posts your score to the leaderboard.
             </Text>
             <ActionButton
               primary
               title="SIGN DELIVERY RECEIPT"
               onPress={async () => {
-                const message = new TextEncoder().encode(
-                  receiptText({ address: account.address, fetchedAt, game, live, token }),
-                )
-                const signed = await signMessages(message)
+                const text = receiptText({ address: account.address, fetchedAt, game, live, token })
+                const signed = await signMessages(new TextEncoder().encode(text))
                 // A wallet may return the bare signature or the message with the signature appended.
-                const signature = signed.length > 64 ? signed.slice(signed.length - 64) : signed
-                return `Receipt signed. Signature ${getBase58Decoder().decode(signature).slice(0, 20)}...`
+                const signature = getBase58Decoder().decode(
+                  signed.length > 64 ? signed.slice(signed.length - 64) : signed,
+                )
+                const posted = live ? await postScore({ address: account.address, message: text, signature }) : null
+                return `Receipt signed. ${posted ?? 'Sample-data runs stay off the leaderboard.'}`
               }}
             />
             <ActionButton

@@ -171,7 +171,6 @@ export function levelFromToken(token: Token): Level {
     r: radius,
     rings,
     rocks,
-    supply: rings.length + 3,
   }
 }
 

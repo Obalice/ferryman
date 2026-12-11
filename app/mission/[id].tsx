@@ -3,19 +3,23 @@ import { useState } from 'react'
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { CoinGeckoAttribution } from '@/components/coingecko-attribution'
+import { TypedText } from '@/components/typed-text'
 import { theme } from '@/constants/theme'
 import { MissionDebrief } from '@/features/game/mission-debrief'
 import { MissionPlay } from '@/features/game/mission-play'
-import { useMarket } from '@/features/market/use-market'
+import { Market, useMarket } from '@/features/market/use-market'
 import { GameState } from '@/game/engine'
 import { briefing, levelFromToken, pct, Token, usd } from '@/game/market'
 
 export default function MissionScreen() {
   const router = useRouter()
   const { id } = useLocalSearchParams<{ id: string }>()
-  const { market } = useMarket()
-  // The mission is flown against the numbers it was briefed with, even if prices refresh mid-flight.
-  const [locked, setLocked] = useState<Token | null>(null)
+  const { market: latest } = useMarket()
+  // Once a mission begins it keeps the snapshot it was briefed with. Price refreshes are ignored until
+  // the player is back on the cargo list, so nothing on this screen can change or blank mid-flight.
+  const [begun, setBegun] = useState<{ market: Market; token: Token } | null>(null)
+  const market = begun?.market ?? latest
+  const locked = begun?.token ?? null
   const [finished, setFinished] = useState<GameState | null>(null)
   const token = locked ?? market?.tokens.find((t) => t.id === id) ?? null
 
@@ -57,7 +61,7 @@ export default function MissionScreen() {
           <MissionPlay
             level={levelFromToken(locked)}
             onFinish={setFinished}
-            tip="Drag back, let go to launch. A longer pull flies farther."
+            tip="Free play. Drag back, let go to launch. A longer pull flies farther."
           />
           <CoinGeckoAttribution fetchedAt={market.fetchedAt} live={market.live} />
         </View>
@@ -65,12 +69,12 @@ export default function MissionScreen() {
         <ScrollView contentContainerStyle={styles.scroll}>
           <View style={styles.card}>
             <Text style={styles.report}>MISSION REPORT</Text>
-            <Text style={styles.body}>{briefing(token)}</Text>
+            <TypedText key={token.id} style={styles.body} text={briefing(token)} />
           </View>
           <CoinGeckoAttribution fetchedAt={market.fetchedAt} live={market.live} />
           <Pressable
             accessibilityRole="button"
-            onPress={() => setLocked(token)}
+            onPress={() => setBegun({ market, token })}
             style={styles.primary}
             testID="begin-mission"
           >

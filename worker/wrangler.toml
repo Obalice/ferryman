@@ -8,3 +8,8 @@ COINGECKO_PLAN = "pro"
 
 # The API key is a secret, never a var:
 #   npx wrangler secret put COINGECKO_API_KEY
+
+# The leaderboard lives in one KV namespace. There is no id here on purpose: `npx wrangler deploy`
+# (wrangler 4.45 or newer) creates the namespace on first deploy and keeps it linked afterwards.
+[[kv_namespaces]]
+binding = "BOARD"

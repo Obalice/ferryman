@@ -85,11 +85,12 @@ describe('game UI', () => {
     expect(done.toJSON()).toBeTruthy()
   })
 
-  it('shows the mission HUD with the supply for the level', async () => {
+  it('shows the mission HUD', async () => {
     const level = levelFromToken(usdc)
     const screen = await render(<MissionPlay level={level} onFinish={vi.fn()} tip="Drag back, let go to launch." />)
     expect(screen.getByText('0/3')).toBeTruthy()
-    expect(screen.getByText(String(level.supply))).toBeTruthy()
+    expect(screen.getByText('MISSES')).toBeTruthy()
+    expect(screen.queryByText('SUPPLY')).toBeNull()
     expect(screen.getByText('Drag back, let go to launch.')).toBeTruthy()
   })
 

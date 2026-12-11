@@ -2,11 +2,14 @@ import { useQuery } from '@tanstack/react-query'
 import { AppConfig } from '@/constants/app-config'
 import { Token } from '@/game/market'
 import { SAMPLE_TOKENS } from '@/features/market/sample'
+import { formatError } from '@/utils/format-error'
 
 export interface Market {
   fetchedAt: string | null
   /** False when the app is showing built-in sample numbers instead of CoinGecko data. */
   live: boolean
+  /** Why the app fell back to sample numbers, in words a player can read. */
+  problem?: string
   tokens: Token[]
 }
 
@@ -22,7 +25,7 @@ const isToken = (t: unknown): t is Token => {
 }
 
 export async function fetchMarket(apiUrl = AppConfig.apiUrl): Promise<Market> {
-  if (!apiUrl) throw new Error('No backend URL is set. Add EXPO_PUBLIC_FERRYMAN_API to .env.')
+  if (!apiUrl) throw new Error('This build is not connected to the price service yet.')
   const response = await fetch(`${apiUrl}/v1/markets`)
   if (!response.ok) throw new Error(`The price service answered ${response.status}`)
   const body = (await response.json()) as { fetchedAt?: string; tokens?: unknown[] }
@@ -33,9 +36,24 @@ export async function fetchMarket(apiUrl = AppConfig.apiUrl): Promise<Market> {
 
 export const SAMPLE_MARKET: Market = { fetchedAt: null, live: false, tokens: SAMPLE_TOKENS }
 
-/** Live market data, refreshed every minute. Falls back to labeled sample numbers when the backend is unreachable. */
+/**
+ * Live market data, refreshed every minute. Falls back to labeled sample numbers when the backend is
+ * unreachable.
+ *
+ * The fallback is returned as data instead of thrown. A thrown error makes React Query drop back to
+ * "loading" on every retry, which blanked whatever screen was showing, including a mission in flight.
+ */
 export function useMarket() {
-  const query = useQuery({ queryFn: () => fetchMarket(), queryKey: ['market'], refetchInterval: 60_000, retry: 1 })
-  const market = query.data ?? (query.isError ? SAMPLE_MARKET : null)
-  return { error: query.error, loading: query.isLoading, market, refetch: query.refetch }
+  const query = useQuery({
+    queryFn: async (): Promise<Market> => {
+      try {
+        return await fetchMarket()
+      } catch (error) {
+        return { ...SAMPLE_MARKET, problem: formatError(error) }
+      }
+    },
+    queryKey: ['market'],
+    refetchInterval: 60_000,
+  })
+  return { loading: query.isLoading, market: query.data ?? null, refetch: query.refetch }
 }

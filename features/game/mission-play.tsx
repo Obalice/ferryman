@@ -84,7 +84,6 @@ export function MissionPlay({
   )
 
   const parked = game.rings.filter((r) => r.filled).length
-  const over = game.status !== 'playing'
 
   return (
     <View style={styles.wrap}>
@@ -112,11 +111,7 @@ export function MissionPlay({
           <Text style={styles.value}>
             {parked}/{game.rings.length}
           </Text>
-          <Text style={styles.label}>SATS</Text>
-        </View>
-        <View style={[styles.stat, styles.divider]}>
-          <Text style={[styles.value, game.left <= 1 ? { color: theme.warn } : null]}>{game.left}</Text>
-          <Text style={styles.label}>SUPPLY</Text>
+          <Text style={styles.label}>RINGS</Text>
         </View>
         <View style={[styles.stat, styles.divider]}>
           <Text style={styles.value}>{game.misses}</Text>
@@ -126,7 +121,7 @@ export function MissionPlay({
 
       <Text style={styles.hint}>{game.message}</Text>
 
-      {over ? (
+      {game.status === 'won' ? (
         <View style={styles.row}>
           <Pressable
             accessibilityRole="button"
@@ -135,15 +130,9 @@ export function MissionPlay({
           >
             <Text style={styles.secondaryText}>REPLAY</Text>
           </Pressable>
-          {game.status === 'won' ? (
-            <Pressable
-              accessibilityRole="button"
-              onPress={() => onFinish(game)}
-              style={[styles.button, styles.primary]}
-            >
-              <Text style={styles.primaryText}>DEBRIEF</Text>
-            </Pressable>
-          ) : null}
+          <Pressable accessibilityRole="button" onPress={() => onFinish(game)} style={[styles.button, styles.primary]}>
+            <Text style={styles.primaryText}>DEBRIEF</Text>
+          </Pressable>
         </View>
       ) : null}
     </View>

@@ -14,13 +14,15 @@ Ferryman is a Seeker game about getting a payment across a gap. You launch relay
 
 After each mission a debrief explains, in plain language and with the day's actual numbers, what the market did to the field you just flew. Then you sign a delivery receipt with your wallet.
 
-It is built for a phone: you aim by dragging back and letting go, like a pool shot.
+It is built for a phone: you aim by dragging back and letting go, like a pool shot. Missions are free play: there is no limit on satellites, so a miss costs time and points, never the run.
+
+The name comes from the old stories, where a ferryman carried travelers across the river for one small coin, an obol. Here the river is the gap between worlds and the fare is a payment.
 
 > Status: test build for the Long Tail hackathon (Seeker Mobile Apps track). Built from 9 December 2026.
 
 ## Screenshots
 
-_To add before submission: cargo list, a mission in flight, the debrief, and the wallet signing sheet._
+_To add before submission: cargo list, a mission in flight, the debrief, the wallet signing sheet, and the leaderboard._
 
 ## How Coingecko API is used
 
@@ -29,7 +31,7 @@ CoinGecko data is the level designer. Nothing about a mission's difficulty is ha
 - The app calls one endpoint through our backend: `GET /coins/markets` (`vs_currency=usd`, a fixed list of Solana-ecosystem coin ids, `price_change_percentage=24h`). We use `current_price`, `price_change_percentage_24h`, `total_volume`, `market_cap`, `high_24h` and `low_24h`.
 - [`game/market.ts`](game/market.ts) turns those fields into a mission: ring drift, ring radius, debris count, and the debrief text. The mapping is deterministic and unit-tested in [`game/market.test.ts`](game/market.test.ts), including a test that every generated mission can be completed.
 - The cargo list on the home screen shows each token's price and 24h change and previews what they will do to the mission ("2 drifting · 1 debris").
-- Prices refresh every 60 seconds. A mission is flown against the numbers it was briefed with, so the field does not change mid-flight.
+- Prices refresh every 60 seconds on the cargo list. Once a mission begins it keeps the snapshot it was briefed with, and no refresh touches the screen until the player is back on the list.
 - **The API key never ships in the APK.** The app only talks to [`worker/`](worker), a Cloudflare Worker that holds the key as a secret, calls CoinGecko, trims the response and caches it for 60 seconds.
 - Attribution ("Data provided by CoinGecko", linked) is shown on every screen that displays market data: the cargo list, the mission report, the play screen and the debrief.
 - If the backend cannot be reached the app says so and shows clearly labeled sample numbers instead of pretending to be live.
@@ -40,6 +42,7 @@ CoinGecko data is the level designer. Nothing about a mission's difficulty is ha
 - **Connect** uses Seeker Connect (`@solana-mobile/seeker-connect-react-native`) through the template's `SeekerWalletProvider`, with the native `SeekerConnectButton`. It works with the Seeker's Seed Vault Wallet and with other Mobile Wallet Adapter wallets.
 - **Sign:** after a link opens, the player signs a plain-text delivery receipt (`signMessages`). The receipt names the cargo, the CoinGecko price and timestamp it was flown at, the result, and the signer. Signing is free and moves no funds.
 - **On-chain record (optional):** "Record it on Solana" sends a Memo-program transaction with a compact version of the receipt (`signAndSendTransactions`). The app runs on mainnet, because that is the network the Seeker wallet works on, so this is a real transaction and costs the usual network fee (a fraction of a cent).
+- **Leaderboard:** the signed receipt is also the leaderboard entry. The app posts the receipt text and signature to the backend, which verifies the Ed25519 signature against the wallet address in the receipt before recording the score. Only runs flown on live CoinGecko prices count. The signature proves which wallet posted a score; it does not prove the score was earned, because the receipt is written by the app. That is acceptable for a game with nothing at stake and would need server-side replay checks before it carried prizes.
 - Declined or failed wallet requests are shown to the player; none fail silently (see `features/game/game-ui.test.tsx`).
 
 ## Setup
@@ -51,7 +54,7 @@ npx -y solana-mobile@latest doctor   # checks your Android setup
 npm install
 ```
 
-### 1. Backend (holds the CoinGecko key)
+### 1. Backend (holds the CoinGecko key and the leaderboard)
 
 ```bash
 cd worker
@@ -59,7 +62,9 @@ npx wrangler deploy
 npx wrangler secret put COINGECKO_API_KEY   # paste your key when asked
 ```
 
-`COINGECKO_PLAN` in `worker/wrangler.toml` is `pro` for paid plans (including the hackathon's Analyst access) or `demo` for a free demo key. Check it works: open `https://<your-worker>/v1/markets`.
+The first deploy also creates the KV namespace the leaderboard is stored in (wrangler 4.45 or newer does this for a binding with no id). On an older wrangler, run `npx wrangler kv namespace create BOARD` and add the id it prints to `worker/wrangler.toml`.
+
+`COINGECKO_PLAN` in `worker/wrangler.toml` is `pro` for paid plans (including the hackathon's Analyst access) or `demo` for a free demo key. Check it works: open `https://<your-worker>/v1/markets` and `https://<your-worker>/v1/leaderboard`.
 
 ### 2. App
 
@@ -83,6 +88,7 @@ See the Solana Mobile [publishing guide](https://docs.solanamobile.com/dapp-stor
 
 ```bash
 npm run test    # engine, market mapping and screens with a mocked wallet
+npm run test:worker   # the backend, run in Node against a fake CoinGecko and fake storage
 npm run ci      # type check, lint, format check, tests, Android prebuild
 ```
 
@@ -91,13 +97,14 @@ The engine ([`game/engine.ts`](game/engine.ts)) is pure functions, so whole game
 ## Project layout
 
 ```
-app/                 screens (expo-router): cargo list, mission
+app/                 screens (expo-router): cargo list, mission, leaderboard
 game/                engine and the CoinGecko-to-mission mapping (pure TypeScript, tested)
 features/game/       the field (react-native-svg), mission play, debrief and receipt
 features/market/     live market hook and labeled sample fallback
+features/leaderboard/  leaderboard client
 features/wallet/     connect card
 components/          Seeker wallet provider (from the template), attribution, buttons
-worker/              Cloudflare Worker that proxies CoinGecko
+worker/              Cloudflare Worker: CoinGecko proxy and leaderboard
 ```
 
 ## Credits
