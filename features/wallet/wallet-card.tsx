@@ -17,13 +17,15 @@ export function WalletCard() {
       <View style={styles.card}>
         <Text style={styles.title}>Sign on as a ferryman</Text>
         <Text style={styles.body}>Connect your wallet to sign a delivery receipt each time you open a link.</Text>
-        <SeekerConnectButton
-          enabled
-          onPress={() => connect().catch(console.warn)}
-          style={styles.connect}
-          testID="connect-with-seeker"
-          theme="dark"
-        />
+        {/* The testID lives on a wrapper: on the native button itself it overwrites the view tag the button keeps its props in, which crashes the app. */}
+        <View testID="connect-with-seeker">
+          <SeekerConnectButton
+            enabled
+            onPress={() => connect().catch(console.warn)}
+            style={styles.connect}
+            theme="dark"
+          />
+        </View>
       </View>
     )
   }

@@ -84,13 +84,14 @@ export function MissionDebrief({
         ) : (
           <>
             <Text style={styles.body}>Connect your wallet to sign the receipt for this delivery.</Text>
-            <SeekerConnectButton
-              enabled
-              onPress={() => connect().catch(console.warn)}
-              style={styles.connect}
-              testID="debrief-connect"
-              theme="dark"
-            />
+            <View testID="debrief-connect">
+              <SeekerConnectButton
+                enabled
+                onPress={() => connect().catch(console.warn)}
+                style={styles.connect}
+                theme="dark"
+              />
+            </View>
           </>
         )}
       </View>
