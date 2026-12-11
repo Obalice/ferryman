@@ -1,0 +1,162 @@
+import * as Haptics from 'expo-haptics'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { LayoutChangeEvent, PanResponder, Pressable, StyleSheet, Text, View } from 'react-native'
+import { theme } from '@/constants/theme'
+import { Field } from '@/features/game/field'
+import { dragCancel, dragMove, dragStart, FIELD, GameState, init, Level, release, tick } from '@/game/engine'
+
+function clock(seconds: number) {
+  const m = Math.floor(seconds / 60)
+  const s = seconds - m * 60
+  return `${m < 10 ? '0' : ''}${m}:${s < 10 ? '0' : ''}${s.toFixed(1)}`
+}
+
+/** One mission: owns the game state, the frame loop and the touch handling. */
+export function MissionPlay({
+  level,
+  onFinish,
+  tip,
+}: {
+  level: Level
+  onFinish: (game: GameState) => void
+  tip: string
+}) {
+  const [game, setGame] = useState(() => init(level, tip))
+  const [now, setNow] = useState(() => Date.now())
+  const [box, setBox] = useState({ h: 0, w: 0 })
+  const scale = useRef(1)
+
+  useEffect(() => {
+    let frame = requestAnimationFrame(function loop() {
+      const t = Date.now()
+      setNow(t)
+      setGame((g) => tick(g, t))
+      frame = requestAnimationFrame(loop)
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [])
+
+  const lastAt = game.last?.at
+  const lastKind = game.last?.kind
+  useEffect(() => {
+    if (!lastAt) return
+    const kind =
+      lastKind === 'parked' ? Haptics.NotificationFeedbackType.Success : Haptics.NotificationFeedbackType.Warning
+    Haptics.notificationAsync(kind).catch(() => {})
+  }, [lastAt, lastKind])
+
+  const fit = Math.min(box.w / FIELD.w, box.h / FIELD.h) || 0
+  const width = Math.floor(FIELD.w * fit)
+  const height = Math.floor(FIELD.h * fit)
+  useEffect(() => {
+    scale.current = fit || 1
+  }, [fit])
+
+  // The touch layer sits exactly over the field, so locationX/Y are field pixels.
+  const responder = useMemo(
+    () =>
+      PanResponder.create({
+        onMoveShouldSetPanResponder: () => true,
+        onPanResponderGrant: (e) => {
+          const { locationX, locationY } = e.nativeEvent
+          setGame((g) => dragStart(g, locationX / scale.current, locationY / scale.current))
+        },
+        onPanResponderMove: (_, gesture) => {
+          setGame((g) =>
+            g.drag ? dragMove(g, g.drag.x0 + gesture.dx / scale.current, g.drag.y0 + gesture.dy / scale.current) : g,
+          )
+        },
+        onPanResponderRelease: () => setGame((g) => release(g, Date.now())),
+        onPanResponderTerminate: () => setGame((g) => dragCancel(g)),
+        onStartShouldSetPanResponder: () => true,
+      }),
+    [],
+  )
+
+  const parked = game.rings.filter((r) => r.filled).length
+  const over = game.status !== 'playing'
+
+  return (
+    <View style={styles.wrap}>
+      <View
+        style={styles.stage}
+        onLayout={(e: LayoutChangeEvent) => setBox({ h: e.nativeEvent.layout.height, w: e.nativeEvent.layout.width })}
+      >
+        {width > 0 ? (
+          <View style={[styles.field, { height, width }]}>
+            <Field game={game} height={height} now={now} width={width} />
+            <View style={StyleSheet.absoluteFill} testID="field-touch" {...responder.panHandlers} />
+          </View>
+        ) : null}
+      </View>
+
+      <View style={styles.stats}>
+        <View style={styles.stat}>
+          <Text style={[styles.value, { color: theme.green }]}>{clock(game.elapsed)}</Text>
+          <Text style={styles.label}>PAR {clock(level.par).slice(0, 5)}</Text>
+        </View>
+        <View style={[styles.stat, styles.divider]}>
+          <Text style={styles.value}>
+            {parked}/{game.rings.length}
+          </Text>
+          <Text style={styles.label}>SATS</Text>
+        </View>
+        <View style={[styles.stat, styles.divider]}>
+          <Text style={[styles.value, game.left <= 1 ? { color: theme.warn } : null]}>{game.left}</Text>
+          <Text style={styles.label}>SUPPLY</Text>
+        </View>
+        <View style={[styles.stat, styles.divider]}>
+          <Text style={styles.value}>{game.misses}</Text>
+          <Text style={styles.label}>MISSES</Text>
+        </View>
+      </View>
+
+      <Text style={styles.hint}>{game.message}</Text>
+
+      {over ? (
+        <View style={styles.row}>
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => setGame(init(level, tip))}
+            style={[styles.button, styles.secondary]}
+          >
+            <Text style={styles.secondaryText}>REPLAY</Text>
+          </Pressable>
+          {game.status === 'won' ? (
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => onFinish(game)}
+              style={[styles.button, styles.primary]}
+            >
+              <Text style={styles.primaryText}>DEBRIEF</Text>
+            </Pressable>
+          ) : null}
+        </View>
+      ) : null}
+    </View>
+  )
+}
+
+const styles = StyleSheet.create({
+  button: { alignItems: 'center', borderRadius: 12, flex: 1, justifyContent: 'center', minHeight: 50 },
+  divider: { borderLeftColor: theme.lineSoft, borderLeftWidth: 1 },
+  field: { borderColor: theme.line, borderRadius: 16, borderWidth: 1, overflow: 'hidden' },
+  hint: { color: theme.dim, fontSize: 14, minHeight: 38, textAlign: 'center' },
+  label: { color: theme.dim, fontSize: 10, letterSpacing: 1.4 },
+  primary: { backgroundColor: theme.green },
+  primaryText: { color: '#0A0714', fontSize: 14, fontWeight: '800', letterSpacing: 1.6 },
+  row: { flexDirection: 'row', gap: 10 },
+  secondary: { backgroundColor: theme.panel, borderColor: theme.line, borderWidth: 1 },
+  secondaryText: { color: theme.ink, fontSize: 14, fontWeight: '700', letterSpacing: 1.6 },
+  stage: { alignItems: 'center', flex: 1, justifyContent: 'center', minHeight: 0 },
+  stat: { alignItems: 'center', flex: 1, paddingVertical: 9 },
+  stats: {
+    backgroundColor: theme.panel,
+    borderColor: theme.line,
+    borderRadius: 14,
+    borderWidth: 1,
+    flexDirection: 'row',
+  },
+  value: { color: theme.ink, fontSize: 19, fontVariant: ['tabular-nums'], fontWeight: '600' },
+  wrap: { flex: 1, gap: 10 },
+})

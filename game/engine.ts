@@ -1,0 +1,291 @@
+/**
+ * Ferryman game engine.
+ *
+ * Pure functions only: no React, no timers, no randomness. The UI calls `tick` once per frame with
+ * the current time and renders whatever state comes back, which is also what makes the whole game
+ * testable in Node.
+ *
+ * Everything is measured in field units. The field is 180 wide by 240 tall; the UI scales it.
+ */
+
+export const FIELD = { h: 240, w: 180 } as const
+export const EARTH = { r: 28, x: 30, y: 210 } as const
+export const MOON = { r: 12, x: 152, y: 30 } as const
+export const LAUNCH = { x: 54, y: 184 } as const
+/** Longest pull that still adds power, in field units. */
+export const MAX_PULL = 60
+/** Field units travelled per unit of pull. */
+export const TRAVEL = 2.5
+/** How long a satellite takes to coast to a stop. */
+export const FLIGHT_MS = 800
+/** One field unit is about 1,800 km at Earth-Moon scale. */
+export const KM_PER_UNIT = 1800
+
+export interface Point {
+  x: number
+  y: number
+}
+
+/** Something that sits at (x, y) and optionally swings by (mx, my) over `p` seconds. */
+export interface Mover extends Point {
+  mx: number
+  my: number
+  p: number
+}
+
+export interface Rock extends Mover {
+  r: number
+}
+
+export interface Level {
+  /** Fraction of the flight path shown as an aim guide. 0 hides it. */
+  guide: number
+  /** Seconds allowed for the par bonus. */
+  par: number
+  /** Radius of every ring. */
+  r: number
+  rings: Mover[]
+  rocks: Rock[]
+  /** Satellites available for the attempt. */
+  supply: number
+}
+
+export interface RingState {
+  filled: boolean
+  /** Where the ring was when it was filled. */
+  x: number
+  y: number
+}
+
+export interface Shot {
+  ex: number
+  ey: number
+  /** Last position checked for collisions. */
+  px: number
+  py: number
+  startedAt: number
+  sx: number
+  sy: number
+  ux: number
+  uy: number
+}
+
+export interface Drag {
+  x0: number
+  x1: number
+  y0: number
+  y1: number
+}
+
+export type MissKind = 'short' | 'long' | 'wide left' | 'wide right' | 'lost'
+export type CrashKind = 'debris' | 'the Moon' | 'Earth'
+
+export type Outcome =
+  | { kind: 'parked'; ring: number; x: number; y: number }
+  | { kind: 'missed'; how: MissKind; km: number | null; x: number; y: number }
+  | { kind: 'destroyed'; by: CrashKind; x: number; y: number }
+
+export interface GameState {
+  drag: Drag | null
+  elapsed: number
+  last: (Outcome & { at: number }) | null
+  left: number
+  level: Level
+  message: string
+  misses: number
+  rings: RingState[]
+  /** Position of the satellite in flight, for drawing. */
+  sat: Point | null
+  shot: Shot | null
+  startedAt: number | null
+  status: 'playing' | 'won' | 'scrubbed'
+}
+
+export function posOf(o: Mover, tSeconds: number): Point {
+  if (!o.p) return { x: o.x, y: o.y }
+  const k = Math.sin((tSeconds * Math.PI * 2) / o.p)
+  return { x: o.x + o.mx * k, y: o.y + o.my * k }
+}
+
+/** True when the segment a-b passes within `radius` of c. */
+export function segHit(ax: number, ay: number, bx: number, by: number, cx: number, cy: number, radius: number) {
+  const dx = bx - ax
+  const dy = by - ay
+  const l2 = dx * dx + dy * dy
+  const t = l2 ? Math.max(0, Math.min(1, ((cx - ax) * dx + (cy - ay) * dy) / l2)) : 0
+  return Math.hypot(cx - (ax + dx * t), cy - (ay + dy * t)) <= radius
+}
+
+export function init(level: Level, message = ''): GameState {
+  return {
+    drag: null,
+    elapsed: 0,
+    last: null,
+    left: level.supply,
+    level,
+    message,
+    misses: 0,
+    rings: level.rings.map((r) => ({ filled: false, x: r.x, y: r.y })),
+    sat: null,
+    shot: null,
+    startedAt: null,
+    status: 'playing',
+  }
+}
+
+/** Direction and strength of the current pull, or null when the finger has barely moved. */
+export function pull(drag: Drag | null) {
+  if (!drag) return null
+  const dx = drag.x0 - drag.x1
+  const dy = drag.y0 - drag.y1
+  const len = Math.hypot(dx, dy)
+  if (len < 1) return null
+  return { len: Math.min(len, MAX_PULL), ux: dx / len, uy: dy / len }
+}
+
+export function dragStart(s: GameState, x: number, y: number): GameState {
+  if (s.status !== 'playing' || s.shot) return s
+  return { ...s, drag: { x0: x, x1: x, y0: y, y1: y } }
+}
+
+export function dragMove(s: GameState, x: number, y: number): GameState {
+  if (!s.drag) return s
+  return { ...s, drag: { ...s.drag, x1: x, y1: y } }
+}
+
+export function dragCancel(s: GameState): GameState {
+  return s.drag ? { ...s, drag: null } : s
+}
+
+/** Let go: launches a satellite if the pull was long enough. */
+export function release(s: GameState, now: number): GameState {
+  const p = pull(s.drag)
+  if (!p || p.len < 4 || s.status !== 'playing' || s.shot || s.left <= 0) return { ...s, drag: null }
+  const d = p.len * TRAVEL
+  return {
+    ...s,
+    drag: null,
+    left: s.left - 1,
+    sat: { ...LAUNCH },
+    shot: {
+      ex: LAUNCH.x + p.ux * d,
+      ey: LAUNCH.y + p.uy * d,
+      px: LAUNCH.x,
+      py: LAUNCH.y,
+      startedAt: now,
+      sx: LAUNCH.x,
+      sy: LAUNCH.y,
+      ux: p.ux,
+      uy: p.uy,
+    },
+    startedAt: s.startedAt ?? now,
+  }
+}
+
+function describeMiss(s: GameState, x: number, y: number, t: number): Outcome {
+  if (x < 0 || x > FIELD.w || y < 0 || y > FIELD.h) return { how: 'lost', kind: 'missed', km: null, x, y }
+  const shot = s.shot!
+  let best: Point | null = null
+  let bd = Infinity
+  s.level.rings.forEach((ring, i) => {
+    if (s.rings[i].filled) return
+    const p = posOf(ring, t)
+    const d = Math.hypot(p.x - x, p.y - y)
+    if (d < bd) {
+      bd = d
+      best = p
+    }
+  })
+  if (!best) return { how: 'lost', kind: 'missed', km: null, x, y }
+  const target: Point = best
+  const vx = target.x - x
+  const vy = target.y - y
+  const along = vx * shot.ux + vy * shot.uy
+  const side = shot.ux * vy - shot.uy * vx
+  const how: MissKind =
+    Math.abs(along) >= Math.abs(side) ? (along > 0 ? 'short' : 'long') : side > 0 ? 'wide left' : 'wide right'
+  const km = Math.max(100, Math.round(((bd - s.level.r) * KM_PER_UNIT) / 100) * 100)
+  return { how, kind: 'missed', km, x, y }
+}
+
+function messageFor(o: Outcome, left: number, done: boolean): string {
+  if (o.kind === 'parked') return done ? 'Link open.' : 'Parked. Next ring.'
+  const tail = left === 1 ? ' One satellite left.' : ''
+  if (o.kind === 'destroyed') {
+    if (o.by === 'debris') return 'Destroyed by debris. Time the gap.' + tail
+    if (o.by === 'the Moon') return 'Crashed into the Moon. Too much power.' + tail
+    return 'Burned up over Earth. Aim outward.' + tail
+  }
+  if (o.how === 'lost' || o.km === null) return 'Lost in the void. Ease off the pull.' + tail
+  const label = o.how.charAt(0).toUpperCase() + o.how.slice(1)
+  return `${label} by ${o.km.toLocaleString('en-US')} km.${tail}`
+}
+
+function settle(s: GameState, o: Outcome, now: number): GameState {
+  let rings = s.rings
+  let misses = s.misses
+  if (o.kind === 'parked') rings = s.rings.map((r, i) => (i === o.ring ? { filled: true, x: o.x, y: o.y } : r))
+  else misses += 1
+  const won = rings.every((r) => r.filled)
+  const status: GameState['status'] = won ? 'won' : s.left <= 0 ? 'scrubbed' : 'playing'
+  return {
+    ...s,
+    elapsed: s.startedAt === null ? 0 : (now - s.startedAt) / 1000,
+    last: { ...o, at: now },
+    message: status === 'scrubbed' ? 'Out of satellites. Launch scrubbed.' : messageFor(o, s.left, won),
+    misses,
+    rings,
+    sat: null,
+    shot: null,
+    status,
+  }
+}
+
+/** Advance the game to `now` (milliseconds). Call once per frame. */
+export function tick(s: GameState, now: number): GameState {
+  if (s.status !== 'playing') return s
+  const elapsed = s.startedAt === null ? 0 : (now - s.startedAt) / 1000
+  if (!s.shot) return elapsed === s.elapsed ? s : { ...s, elapsed }
+
+  const shot = s.shot
+  const t = now / 1000
+  const u = Math.min(1, (now - shot.startedAt) / FLIGHT_MS)
+  const ease = 1 - Math.pow(1 - u, 3)
+  const x = shot.sx + (shot.ex - shot.sx) * ease
+  const y = shot.sy + (shot.ey - shot.sy) * ease
+
+  for (const rock of s.level.rocks) {
+    const p = posOf(rock, t)
+    if (segHit(shot.px, shot.py, x, y, p.x, p.y, rock.r + 1))
+      return settle(s, { by: 'debris', kind: 'destroyed', x, y }, now)
+  }
+  if (segHit(shot.px, shot.py, x, y, MOON.x, MOON.y, MOON.r + 1)) {
+    return settle(s, { by: 'the Moon', kind: 'destroyed', x, y }, now)
+  }
+  if (segHit(shot.px, shot.py, x, y, EARTH.x, EARTH.y, EARTH.r)) {
+    return settle(s, { by: 'Earth', kind: 'destroyed', x, y }, now)
+  }
+
+  if (u < 1) return { ...s, elapsed, sat: { x, y }, shot: { ...shot, px: x, py: y } }
+
+  for (let i = 0; i < s.level.rings.length; i++) {
+    if (s.rings[i].filled) continue
+    const p = posOf(s.level.rings[i], t)
+    if (Math.hypot(p.x - x, p.y - y) <= s.level.r) return settle(s, { kind: 'parked', ring: i, x: p.x, y: p.y }, now)
+  }
+  return settle(s, describeMiss(s, x, y, t), now)
+}
+
+export interface Result {
+  score: number
+  spare: number
+  stars: 1 | 2 | 3
+  underPar: boolean
+}
+
+export function result(s: GameState): Result {
+  const underPar = s.elapsed <= s.level.par
+  const score = Math.max(100, Math.round(3000 - s.elapsed * 50 - s.misses * 100)) + (underPar ? 500 : 0) + s.left * 100
+  const stars = underPar && s.misses <= 1 ? 3 : underPar || s.misses <= 3 ? 2 : 1
+  return { score, spare: s.left, stars, underPar }
+}

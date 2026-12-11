@@ -1,0 +1,76 @@
+import { useRouter } from 'expo-router'
+import { ScrollView, StyleSheet, Text, View } from 'react-native'
+import { SafeAreaView } from 'react-native-safe-area-context'
+import { ActionButton } from '@/components/action-button'
+import { CoinGeckoAttribution } from '@/components/coingecko-attribution'
+import { theme } from '@/constants/theme'
+import { MarketList } from '@/features/market/market-list'
+import { useMarket } from '@/features/market/use-market'
+import { WalletCard } from '@/features/wallet/wallet-card'
+import { formatError } from '@/utils/format-error'
+
+export default function HomeScreen() {
+  const router = useRouter()
+  const { error, loading, market, refetch } = useMarket()
+
+  return (
+    <SafeAreaView style={styles.screen}>
+      <ScrollView contentContainerStyle={styles.content}>
+        <View style={styles.header}>
+          <Text style={styles.title}>FERRYMAN</Text>
+          <Text style={styles.tag}>Fly the market.</Text>
+        </View>
+
+        <Text style={styles.body}>
+          Learn crypto markets by flying them. Every mission carries a payment in a real token. Its live price data sets
+          the field: a volatile day makes the rings drift, a thin market shrinks them, and a wide range fills your lanes
+          with debris.
+        </Text>
+
+        <WalletCard />
+
+        <Text style={styles.heading}>{"TODAY'S CARGO"}</Text>
+        {loading ? <Text style={styles.body}>Loading prices...</Text> : null}
+        {market && !market.live ? (
+          <View style={styles.notice}>
+            <Text style={styles.noticeText}>
+              Live prices are unavailable, so these are sample numbers. {error ? formatError(error) : ''}
+            </Text>
+            <ActionButton onPress={async () => void (await refetch())} title="TRY AGAIN" />
+          </View>
+        ) : null}
+        {market ? (
+          <>
+            <MarketList
+              onPick={(token) => router.push({ params: { id: token.id }, pathname: '/mission/[id]' })}
+              tokens={market.tokens}
+            />
+            <CoinGeckoAttribution fetchedAt={market.fetchedAt} live={market.live} />
+          </>
+        ) : null}
+
+        <Text style={styles.footer}>An Obalice game · Test build</Text>
+      </ScrollView>
+    </SafeAreaView>
+  )
+}
+
+const styles = StyleSheet.create({
+  body: { color: theme.dim, fontSize: 15, lineHeight: 22 },
+  content: { gap: 16, padding: 16, paddingBottom: 32 },
+  footer: { color: theme.dim, fontSize: 11, letterSpacing: 1.6, textAlign: 'center', textTransform: 'uppercase' },
+  header: { alignItems: 'center', gap: 6, paddingTop: 12 },
+  heading: { color: theme.purpleHi, fontSize: 12, fontWeight: '700', letterSpacing: 1.6 },
+  notice: {
+    backgroundColor: theme.panel,
+    borderColor: theme.warn,
+    borderRadius: 14,
+    borderWidth: 1,
+    gap: 10,
+    padding: 14,
+  },
+  noticeText: { color: theme.ink, fontSize: 14, lineHeight: 20 },
+  screen: { backgroundColor: theme.bg, flex: 1 },
+  tag: { color: theme.ink, fontSize: 15, textAlign: 'center' },
+  title: { color: theme.green, fontSize: 38, fontWeight: '800', letterSpacing: 6 },
+})

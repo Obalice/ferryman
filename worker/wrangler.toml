@@ -1,0 +1,10 @@
+name = "ferryman-api"
+main = "src/index.js"
+compatibility_date = "2026-11-01"
+
+[vars]
+# "pro" for paid CoinGecko plans (including the hackathon's Analyst access), "demo" for a free demo key.
+COINGECKO_PLAN = "pro"
+
+# The API key is a secret, never a var:
+#   npx wrangler secret put COINGECKO_API_KEY

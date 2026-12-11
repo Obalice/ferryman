@@ -1,0 +1,122 @@
+import { getAddMemoInstruction } from '@solana-program/memo'
+import { SeekerConnectButton } from '@solana-mobile/seeker-connect-react-native'
+import { getBase58Decoder } from '@solana/kit'
+import { StyleSheet, Text, View } from 'react-native'
+import { ActionButton } from '@/components/action-button'
+import { useSeekerWallet } from '@/components/seeker-wallet-provider'
+import { theme } from '@/constants/theme'
+import { receiptMemo, receiptText } from '@/features/game/receipt'
+import { short } from '@/features/wallet/wallet-card'
+import { GameState, result } from '@/game/engine'
+import { lessons, Token } from '@/game/market'
+
+/** After the link opens: what today's numbers meant, then the wallet-signed delivery receipt. */
+export function MissionDebrief({
+  fetchedAt,
+  game,
+  live,
+  token,
+}: {
+  fetchedAt: string | null
+  game: GameState
+  live: boolean
+  token: Token
+}) {
+  const { account, connect, sendTransactions, signMessages } = useSeekerWallet()
+  const r = result(game)
+
+  return (
+    <View style={styles.wrap}>
+      <View style={styles.score}>
+        <Text style={styles.stars} accessibilityLabel={`${r.stars} of 3 stars`}>
+          {'★'.repeat(r.stars)}
+          <Text style={styles.starsOff}>{'★'.repeat(3 - r.stars)}</Text>
+        </Text>
+        <Text style={styles.points}>{r.score.toLocaleString('en-US')}</Text>
+        <Text style={styles.detail}>
+          {game.elapsed.toFixed(1)}s · {game.misses} {game.misses === 1 ? 'miss' : 'misses'} · {r.spare} spare
+          {r.underPar ? ' · par bonus' : ''}
+        </Text>
+      </View>
+
+      <Text style={styles.heading}>WHAT THE MARKET DID TO YOUR MISSION</Text>
+      {lessons(token).map((lesson) => (
+        <View key={lesson.term} style={styles.card}>
+          <Text style={styles.term}>{lesson.term.toUpperCase()}</Text>
+          <Text style={styles.title}>{lesson.title}</Text>
+          <Text style={styles.body}>{lesson.body}</Text>
+        </View>
+      ))}
+
+      <Text style={styles.heading}>DELIVERY RECEIPT</Text>
+      <View style={styles.card}>
+        {account ? (
+          <>
+            <Text style={styles.body}>
+              Sign the receipt for this delivery as {short(account.address)}. Signing is free and moves no funds.
+            </Text>
+            <ActionButton
+              primary
+              title="SIGN DELIVERY RECEIPT"
+              onPress={async () => {
+                const message = new TextEncoder().encode(
+                  receiptText({ address: account.address, fetchedAt, game, live, token }),
+                )
+                const signed = await signMessages(message)
+                // A wallet may return the bare signature or the message with the signature appended.
+                const signature = signed.length > 64 ? signed.slice(signed.length - 64) : signed
+                return `Receipt signed. Signature ${getBase58Decoder().decode(signature).slice(0, 20)}...`
+              }}
+            />
+            <ActionButton
+              title="RECORD IT ON SOLANA"
+              onPress={async () => {
+                const signature = await sendTransactions([
+                  getAddMemoInstruction({ memo: receiptMemo({ game, token }) }),
+                ])
+                return `Recorded. Transaction ${signature.slice(0, 20)}...`
+              }}
+            />
+            <Text style={styles.small}>
+              Recording writes a short public memo and needs a little SOL on the selected network for the fee.
+            </Text>
+          </>
+        ) : (
+          <>
+            <Text style={styles.body}>Connect your wallet to sign the receipt for this delivery.</Text>
+            <SeekerConnectButton
+              enabled
+              onPress={() => connect().catch(console.warn)}
+              style={styles.connect}
+              testID="debrief-connect"
+              theme="dark"
+            />
+          </>
+        )}
+      </View>
+    </View>
+  )
+}
+
+const styles = StyleSheet.create({
+  body: { color: theme.ink, fontSize: 15, lineHeight: 22 },
+  card: {
+    backgroundColor: theme.panel,
+    borderColor: theme.lineSoft,
+    borderRadius: 14,
+    borderWidth: 1,
+    gap: 10,
+    padding: 14,
+  },
+  connect: { height: 56 },
+  detail: { color: theme.dim, fontSize: 13 },
+  heading: { color: theme.purpleHi, fontSize: 12, fontWeight: '700', letterSpacing: 1.6, marginTop: 6 },
+  points: { color: theme.ink, fontSize: 34, fontVariant: ['tabular-nums'], fontWeight: '700' },
+  score: { alignItems: 'center', gap: 4 },
+  small: { color: theme.dim, fontSize: 12, lineHeight: 17 },
+  stars: { color: theme.green, fontSize: 28, letterSpacing: 4 },
+  starsOff: { color: 'rgba(167,176,207,0.3)' },
+  term: { color: theme.green, fontSize: 11, fontWeight: '700', letterSpacing: 1.4 },
+  title: { color: theme.ink, fontSize: 18, fontWeight: '700' },
+  wrap: { gap: 12 },
+})

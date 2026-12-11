@@ -1,0 +1,123 @@
+import { useLocalSearchParams, useRouter } from 'expo-router'
+import { useState } from 'react'
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
+import { SafeAreaView } from 'react-native-safe-area-context'
+import { CoinGeckoAttribution } from '@/components/coingecko-attribution'
+import { theme } from '@/constants/theme'
+import { MissionDebrief } from '@/features/game/mission-debrief'
+import { MissionPlay } from '@/features/game/mission-play'
+import { useMarket } from '@/features/market/use-market'
+import { GameState } from '@/game/engine'
+import { briefing, levelFromToken, pct, Token, usd } from '@/game/market'
+
+export default function MissionScreen() {
+  const router = useRouter()
+  const { id } = useLocalSearchParams<{ id: string }>()
+  const { market } = useMarket()
+  // The mission is flown against the numbers it was briefed with, even if prices refresh mid-flight.
+  const [locked, setLocked] = useState<Token | null>(null)
+  const [finished, setFinished] = useState<GameState | null>(null)
+  const token = locked ?? market?.tokens.find((t) => t.id === id) ?? null
+
+  return (
+    <SafeAreaView style={styles.screen}>
+      <View style={styles.bar}>
+        <Pressable
+          accessibilityLabel="Back to cargo list"
+          accessibilityRole="button"
+          hitSlop={8}
+          onPress={() => router.back()}
+          style={styles.back}
+        >
+          <Text style={styles.backText}>‹</Text>
+        </Pressable>
+        <View style={styles.titleBox}>
+          <Text style={styles.kicker}>
+            {token
+              ? `${token.symbol.toUpperCase()} · ${usd(token.price)} · ${token.change24h >= 0 ? '▲' : '▼'} ${pct(Math.abs(token.change24h))}`
+              : 'MISSION'}
+          </Text>
+          <Text style={styles.title}>{token ? `${token.name} run` : 'Loading'}</Text>
+        </View>
+        <View style={styles.back} />
+      </View>
+
+      {!token || !market ? (
+        <Text style={styles.body}>{market ? 'That cargo is not on today’s list.' : 'Loading prices...'}</Text>
+      ) : finished ? (
+        <ScrollView contentContainerStyle={styles.scroll}>
+          <MissionDebrief fetchedAt={market.fetchedAt} game={finished} live={market.live} token={token} />
+          <CoinGeckoAttribution fetchedAt={market.fetchedAt} live={market.live} />
+          <Pressable accessibilityRole="button" onPress={() => router.back()} style={styles.secondary}>
+            <Text style={styles.secondaryText}>BACK TO CARGO</Text>
+          </Pressable>
+        </ScrollView>
+      ) : locked ? (
+        <View style={styles.play}>
+          <MissionPlay
+            level={levelFromToken(locked)}
+            onFinish={setFinished}
+            tip="Drag back, let go to launch. A longer pull flies farther."
+          />
+          <CoinGeckoAttribution fetchedAt={market.fetchedAt} live={market.live} />
+        </View>
+      ) : (
+        <ScrollView contentContainerStyle={styles.scroll}>
+          <View style={styles.card}>
+            <Text style={styles.report}>MISSION REPORT</Text>
+            <Text style={styles.body}>{briefing(token)}</Text>
+          </View>
+          <CoinGeckoAttribution fetchedAt={market.fetchedAt} live={market.live} />
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => setLocked(token)}
+            style={styles.primary}
+            testID="begin-mission"
+          >
+            <Text style={styles.primaryText}>BEGIN</Text>
+          </Pressable>
+        </ScrollView>
+      )}
+    </SafeAreaView>
+  )
+}
+
+const styles = StyleSheet.create({
+  back: { alignItems: 'center', height: 44, justifyContent: 'center', width: 44 },
+  backText: { color: theme.green, fontSize: 32, lineHeight: 34 },
+  bar: { alignItems: 'center', flexDirection: 'row', paddingHorizontal: 8 },
+  body: { color: theme.ink, fontSize: 16, lineHeight: 24, paddingHorizontal: 2 },
+  card: {
+    backgroundColor: theme.panel,
+    borderColor: theme.line,
+    borderRadius: 16,
+    borderWidth: 1,
+    gap: 10,
+    padding: 16,
+  },
+  kicker: { color: theme.dim, fontSize: 12, fontVariant: ['tabular-nums'], letterSpacing: 0.6 },
+  play: { flex: 1, gap: 8, padding: 16, paddingTop: 8 },
+  primary: {
+    alignItems: 'center',
+    backgroundColor: theme.green,
+    borderRadius: 12,
+    justifyContent: 'center',
+    minHeight: 52,
+  },
+  primaryText: { color: '#0A0714', fontSize: 15, fontWeight: '800', letterSpacing: 2 },
+  report: { color: theme.green, fontSize: 12, fontWeight: '700', letterSpacing: 1.8 },
+  screen: { backgroundColor: theme.bg, flex: 1 },
+  scroll: { gap: 14, padding: 16, paddingBottom: 32 },
+  secondary: {
+    alignItems: 'center',
+    backgroundColor: theme.panel,
+    borderColor: theme.line,
+    borderRadius: 12,
+    borderWidth: 1,
+    justifyContent: 'center',
+    minHeight: 50,
+  },
+  secondaryText: { color: theme.ink, fontSize: 14, fontWeight: '700', letterSpacing: 1.6 },
+  title: { color: theme.purpleHi, fontSize: 18, fontWeight: '800', letterSpacing: 1 },
+  titleBox: { alignItems: 'center', flex: 1 },
+})
