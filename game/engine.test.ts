@@ -56,6 +56,28 @@ describe('engine', () => {
     expect(s.last).toMatchObject({ by: 'debris', kind: 'destroyed' })
   })
 
+  it('holds a launch released during a flight and fires it when the first one settles', () => {
+    const aim = (s: ReturnType<typeof init>, tx: number, ty: number) => {
+      const dx = tx - LAUNCH.x
+      const dy = ty - LAUNCH.y
+      const d = Math.hypot(dx, dy)
+      return dragMove(dragStart(s, 90, 60), 90 - (dx / d) * (d / TRAVEL), 60 - (dy / d) * (d / TRAVEL))
+    }
+    let s = release(aim(init(level), 78, 140), 1000)
+    s = tick(s, 1200)
+    expect(s.shot).not.toBeNull()
+    // second pull made and released while the first satellite is still coasting
+    s = release(aim(s, 112, 150), 1300)
+    expect(s.queued).not.toBeNull()
+    expect(s.left).toBe(4)
+    for (let t = 1316; t <= 1000 + FLIGHT_MS + 32; t += 16) s = tick(s, t)
+    expect(s.rings[0].filled).toBe(true)
+    expect(s.shot).not.toBeNull()
+    expect(s.left).toBe(3)
+    for (let t = 1000 + FLIGHT_MS + 48; t <= 1000 + FLIGHT_MS * 2 + 80; t += 16) s = tick(s, t)
+    expect(s.status).toBe('won')
+  })
+
   it('ignores input once the game is over', () => {
     let s = fire(init(level), 78, 140, 1000)
     s = fire(s, 112, 150, 3000)

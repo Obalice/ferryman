@@ -2,7 +2,7 @@ import * as Haptics from 'expo-haptics'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { LayoutChangeEvent, PanResponder, Pressable, StyleSheet, Text, View } from 'react-native'
 import { theme } from '@/constants/theme'
-import { Field } from '@/features/game/field'
+import { Field, FieldBackdrop } from '@/features/game/field'
 import { dragCancel, dragMove, dragStart, FIELD, GameState, init, Level, release, tick } from '@/game/engine'
 
 function clock(seconds: number) {
@@ -66,7 +66,16 @@ export function MissionPlay({
             g.drag ? dragMove(g, g.drag.x0 + gesture.dx / scale.current, g.drag.y0 + gesture.dy / scale.current) : g,
           )
         },
-        onPanResponderRelease: () => setGame((g) => release(g, Date.now())),
+        // Use the finger's final position, so a quick flick is not cut short by a missed move event.
+        onPanResponderRelease: (_, gesture) =>
+          setGame((g) =>
+            release(
+              g.drag ? dragMove(g, g.drag.x0 + gesture.dx / scale.current, g.drag.y0 + gesture.dy / scale.current) : g,
+              Date.now(),
+            ),
+          ),
+        onPanResponderTerminationRequest: () => false,
+        onShouldBlockNativeResponder: () => true,
         onPanResponderTerminate: () => setGame((g) => dragCancel(g)),
         onStartShouldSetPanResponder: () => true,
       }),
@@ -84,7 +93,10 @@ export function MissionPlay({
       >
         {width > 0 ? (
           <View style={[styles.field, { height, width }]}>
-            <Field game={game} height={height} now={now} width={width} />
+            <FieldBackdrop height={height} width={width} />
+            <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+              <Field game={game} height={height} now={now} width={width} />
+            </View>
             <View style={StyleSheet.absoluteFill} testID="field-touch" {...responder.panHandlers} />
           </View>
         ) : null}
@@ -140,7 +152,7 @@ export function MissionPlay({
 const styles = StyleSheet.create({
   button: { alignItems: 'center', borderRadius: 12, flex: 1, justifyContent: 'center', minHeight: 50 },
   divider: { borderLeftColor: theme.lineSoft, borderLeftWidth: 1 },
-  field: { borderColor: theme.line, borderRadius: 16, borderWidth: 1, overflow: 'hidden' },
+  field: { backgroundColor: '#05040D', borderColor: theme.line, borderRadius: 16, borderWidth: 1, overflow: 'hidden' },
   hint: { color: theme.dim, fontSize: 14, minHeight: 38, textAlign: 'center' },
   label: { color: theme.dim, fontSize: 10, letterSpacing: 1.4 },
   primary: { backgroundColor: theme.green },

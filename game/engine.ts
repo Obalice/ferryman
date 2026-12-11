@@ -93,6 +93,8 @@ export interface GameState {
   level: Level
   message: string
   misses: number
+  /** A launch released while the last satellite was still flying; it fires as soon as that one settles. */
+  queued: { len: number; ux: number; uy: number } | null
   rings: RingState[]
   /** Position of the satellite in flight, for drawing. */
   sat: Point | null
@@ -125,6 +127,7 @@ export function init(level: Level, message = ''): GameState {
     level,
     message,
     misses: 0,
+    queued: null,
     rings: level.rings.map((r) => ({ filled: false, x: r.x, y: r.y })),
     sat: null,
     shot: null,
@@ -144,7 +147,8 @@ export function pull(drag: Drag | null) {
 }
 
 export function dragStart(s: GameState, x: number, y: number): GameState {
-  if (s.status !== 'playing' || s.shot) return s
+  // Aiming is allowed while a satellite is still in flight, so the next pull is never ignored.
+  if (s.status !== 'playing') return s
   return { ...s, drag: { x0: x, x1: x, y0: y, y1: y } }
 }
 
@@ -157,15 +161,13 @@ export function dragCancel(s: GameState): GameState {
   return s.drag ? { ...s, drag: null } : s
 }
 
-/** Let go: launches a satellite if the pull was long enough. */
-export function release(s: GameState, now: number): GameState {
-  const p = pull(s.drag)
-  if (!p || p.len < 4 || s.status !== 'playing' || s.shot || s.left <= 0) return { ...s, drag: null }
+function launch(s: GameState, p: { len: number; ux: number; uy: number }, now: number): GameState {
   const d = p.len * TRAVEL
   return {
     ...s,
     drag: null,
     left: s.left - 1,
+    queued: null,
     sat: { ...LAUNCH },
     shot: {
       ex: LAUNCH.x + p.ux * d,
@@ -180,6 +182,14 @@ export function release(s: GameState, now: number): GameState {
     },
     startedAt: s.startedAt ?? now,
   }
+}
+
+/** Let go: launches a satellite if the pull was long enough. A release during a flight is held and fired next. */
+export function release(s: GameState, now: number): GameState {
+  const p = pull(s.drag)
+  if (!p || p.len < 4 || s.status !== 'playing' || s.left <= 0) return { ...s, drag: null }
+  if (s.shot) return { ...s, drag: null, queued: p }
+  return launch(s, p, now)
 }
 
 function describeMiss(s: GameState, x: number, y: number, t: number): Outcome {
@@ -228,17 +238,19 @@ function settle(s: GameState, o: Outcome, now: number): GameState {
   else misses += 1
   const won = rings.every((r) => r.filled)
   const status: GameState['status'] = won ? 'won' : s.left <= 0 ? 'scrubbed' : 'playing'
-  return {
+  const next: GameState = {
     ...s,
     elapsed: s.startedAt === null ? 0 : (now - s.startedAt) / 1000,
     last: { ...o, at: now },
     message: status === 'scrubbed' ? 'Out of satellites. Launch scrubbed.' : messageFor(o, s.left, won),
     misses,
     rings,
+    queued: null,
     sat: null,
     shot: null,
     status,
   }
+  return status === 'playing' && s.queued ? launch(next, s.queued, now) : next
 }
 
 /** Advance the game to `now` (milliseconds). Call once per frame. */

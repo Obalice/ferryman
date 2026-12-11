@@ -39,7 +39,7 @@ CoinGecko data is the level designer. Nothing about a mission's difficulty is ha
 - Started from the official `expo-kit-minimal` template (`npx solana-mobile@latest create`), a native Expo / React Native app. There is no web view.
 - **Connect** uses Seeker Connect (`@solana-mobile/seeker-connect-react-native`) through the template's `SeekerWalletProvider`, with the native `SeekerConnectButton`. It works with the Seeker's Seed Vault Wallet and with other Mobile Wallet Adapter wallets.
 - **Sign:** after a link opens, the player signs a plain-text delivery receipt (`signMessages`). The receipt names the cargo, the CoinGecko price and timestamp it was flown at, the result, and the signer. Signing is free and moves no funds.
-- **On-chain record (optional):** "Record it on Solana" sends a Memo-program transaction with a compact version of the receipt (`signAndSendTransactions`). This needs a little SOL on the selected cluster for the fee. The app defaults to devnet.
+- **On-chain record (optional):** "Record it on Solana" sends a Memo-program transaction with a compact version of the receipt (`signAndSendTransactions`). The app runs on mainnet, because that is the network the Seeker wallet works on, so this is a real transaction and costs the usual network fee (a fraction of a cent).
 - Declined or failed wallet requests are shown to the player; none fail silently (see `features/game/game-ui.test.tsx`).
 
 ## Setup

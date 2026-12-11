@@ -1,4 +1,4 @@
-import { useMemo } from 'react'
+import { memo, useMemo } from 'react'
 import Svg, {
   Circle,
   ClipPath,
@@ -56,38 +56,12 @@ function rockPoints(x: number, y: number, r: number, spin: number) {
 }
 
 /**
- * Draws one frame of the game. It holds no state of its own: everything comes from `game` and the
- * current time, so the same inputs always draw the same picture.
+ * The part of the field that never changes: space, stars, the Moon and Earth. It is drawn once and
+ * memoised, so the 60-times-a-second redraw only touches the few things that move.
  */
-export function Field({ game, height, now, width }: { game: GameState; height: number; now: number; width: number }) {
-  const t = now / 1000
-  const { level } = game
-  const p = game.status === 'playing' && !game.shot ? pull(game.drag) : null
-  const circumference = 2 * Math.PI * 9.5
-  const flashAge = game.last ? (now - game.last.at) / 900 : 1
-  const flash = game.last && flashAge < 1 ? game.last : null
-
-  const link = useMemo(() => {
-    if (game.status !== 'won') return ''
-    const stops = game.rings
-      .slice()
-      .sort((a, b) => Math.hypot(a.x - LAUNCH.x, a.y - LAUNCH.y) - Math.hypot(b.x - LAUNCH.x, b.y - LAUNCH.y))
-    return [LAUNCH, ...stops, { x: MOON.x - 8, y: MOON.y + 9 }]
-      .map((q) => `${q.x.toFixed(1)},${q.y.toFixed(1)}`)
-      .join(' ')
-  }, [game.status, game.rings])
-
-  const flashLabel = flash
-    ? flash.kind === 'parked'
-      ? 'PARKED'
-      : flash.kind === 'destroyed'
-        ? 'DESTROYED'
-        : flash.how.toUpperCase()
-    : ''
-  const flashColor = flash?.kind === 'parked' ? theme.green : flash?.kind === 'destroyed' ? theme.warn : '#BECDFF'
-
+export const FieldBackdrop = memo(function FieldBackdrop({ height, width }: { height: number; width: number }) {
   return (
-    <Svg width={width} height={height} viewBox={`0 0 ${FIELD.w} ${FIELD.h}`} accessibilityLabel="Play field">
+    <Svg width={width} height={height} viewBox={`0 0 ${FIELD.w} ${FIELD.h}`}>
       <Defs>
         <LinearGradient id="space" x1="0" y1="0" x2="0" y2="1">
           <Stop offset="0" stopColor="#05040D" />
@@ -127,10 +101,7 @@ export function Field({ game, height, now, width }: { game: GameState; height: n
           <Stop offset="0.6" stopColor="#B4B9CB" />
           <Stop offset="1" stopColor="#5A5F78" />
         </RadialGradient>
-        <LinearGradient id="link" x1={LAUNCH.x} y1={LAUNCH.y} x2={MOON.x} y2={MOON.y} gradientUnits="userSpaceOnUse">
-          <Stop offset="0" stopColor="#9945FF" />
-          <Stop offset="1" stopColor="#14F195" />
-        </LinearGradient>
+
         <ClipPath id="earthClip">
           <Circle cx={EARTH.x} cy={EARTH.y} r={EARTH.r} />
         </ClipPath>
@@ -159,6 +130,49 @@ export function Field({ game, height, now, width }: { game: GameState; height: n
         <Ellipse cx={EARTH.x + 4} cy={EARTH.y + 8} rx={12} ry={1.4} fill="rgba(255,255,255,0.5)" />
       </G>
       <Circle cx={EARTH.x} cy={EARTH.y} r={EARTH.r} fill="none" stroke="rgba(170,215,255,0.6)" strokeWidth={0.5} />
+    </Svg>
+  )
+})
+
+/**
+ * Draws the moving parts of one frame, on a transparent layer over FieldBackdrop. It holds no state of its own: everything comes from `game` and the
+ * current time, so the same inputs always draw the same picture.
+ */
+export function Field({ game, height, now, width }: { game: GameState; height: number; now: number; width: number }) {
+  const t = now / 1000
+  const { level } = game
+  const p = game.status === 'playing' ? pull(game.drag) : null
+  const circumference = 2 * Math.PI * 9.5
+  const flashAge = game.last ? (now - game.last.at) / 900 : 1
+  const flash = game.last && flashAge < 1 ? game.last : null
+
+  const link = useMemo(() => {
+    if (game.status !== 'won') return ''
+    const stops = game.rings
+      .slice()
+      .sort((a, b) => Math.hypot(a.x - LAUNCH.x, a.y - LAUNCH.y) - Math.hypot(b.x - LAUNCH.x, b.y - LAUNCH.y))
+    return [LAUNCH, ...stops, { x: MOON.x - 8, y: MOON.y + 9 }]
+      .map((q) => `${q.x.toFixed(1)},${q.y.toFixed(1)}`)
+      .join(' ')
+  }, [game.status, game.rings])
+
+  const flashLabel = flash
+    ? flash.kind === 'parked'
+      ? 'PARKED'
+      : flash.kind === 'destroyed'
+        ? 'DESTROYED'
+        : flash.how.toUpperCase()
+    : ''
+  const flashColor = flash?.kind === 'parked' ? theme.green : flash?.kind === 'destroyed' ? theme.warn : '#BECDFF'
+
+  return (
+    <Svg width={width} height={height} viewBox={`0 0 ${FIELD.w} ${FIELD.h}`} accessibilityLabel="Play field">
+      <Defs>
+        <LinearGradient id="link" x1={LAUNCH.x} y1={LAUNCH.y} x2={MOON.x} y2={MOON.y} gradientUnits="userSpaceOnUse">
+          <Stop offset="0" stopColor="#9945FF" />
+          <Stop offset="1" stopColor="#14F195" />
+        </LinearGradient>
+      </Defs>
 
       {link ? (
         <>

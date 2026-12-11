@@ -78,7 +78,8 @@ export function MissionDebrief({
               }}
             />
             <Text style={styles.small}>
-              Recording writes a short public memo and needs a little SOL on the selected network for the fee.
+              Recording sends a real Solana transaction that carries a short public memo. It costs the usual network
+              fee, a fraction of a cent, and moves nothing else.
             </Text>
           </>
         ) : (
