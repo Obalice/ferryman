@@ -12,6 +12,8 @@ import { createSeekerWalletMock, renderWithProviders, TEST_ADDRESS } from '@/tes
 
 // expo-haptics is a native module; the tests only need it to be callable.
 vi.mock('expo-haptics', () => ({
+  ImpactFeedbackStyle: { Heavy: 'heavy' },
+  impactAsync: vi.fn(() => Promise.resolve()),
   NotificationFeedbackType: { Success: 'success', Warning: 'warning' },
   notificationAsync: vi.fn(() => Promise.resolve()),
 }))
@@ -90,6 +92,7 @@ describe('game UI', () => {
     const screen = await render(<MissionPlay level={level} onFinish={vi.fn()} tip="Drag back, let go to launch." />)
     expect(screen.getByText('0/3')).toBeTruthy()
     expect(screen.getByText('MISSES')).toBeTruthy()
+    expect(screen.getByText('CHAIN')).toBeTruthy()
     expect(screen.queryByText('SUPPLY')).toBeNull()
     expect(screen.getByText('Drag back, let go to launch.')).toBeTruthy()
   })

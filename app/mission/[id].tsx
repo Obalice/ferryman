@@ -1,4 +1,5 @@
 import { useLocalSearchParams, useRouter } from 'expo-router'
+import { useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
@@ -8,12 +9,14 @@ import { theme } from '@/constants/theme'
 import { MissionDebrief } from '@/features/game/mission-debrief'
 import { MissionPlay } from '@/features/game/mission-play'
 import { Market, useMarket } from '@/features/market/use-market'
-import { GameState } from '@/game/engine'
+import { dailyQueryKey, recordDaily } from '@/features/daily/daily'
+import { GameState, result } from '@/game/engine'
 import { briefing, levelFromToken, pct, Token, usd } from '@/game/market'
 
 export default function MissionScreen() {
   const router = useRouter()
-  const { id } = useLocalSearchParams<{ id: string }>()
+  const { daily, id } = useLocalSearchParams<{ daily?: string; id: string }>()
+  const queryClient = useQueryClient()
   const { market: latest } = useMarket()
   // Once a mission begins it keeps the snapshot it was briefed with. Price refreshes are ignored until
   // the player is back on the cargo list, so nothing on this screen can change or blank mid-flight.
@@ -41,7 +44,9 @@ export default function MissionScreen() {
               ? `${token.symbol.toUpperCase()} · ${usd(token.price)} · ${token.change24h >= 0 ? '▲' : '▼'} ${pct(Math.abs(token.change24h))}`
               : 'MISSION'}
           </Text>
-          <Text style={styles.title}>{token ? `${token.name} run` : 'Loading'}</Text>
+          <Text style={styles.title}>
+            {token ? (daily ? `Daily Link · ${token.name}` : `${token.name} run`) : 'Loading'}
+          </Text>
         </View>
         <View style={styles.back} />
       </View>
@@ -60,7 +65,15 @@ export default function MissionScreen() {
         <View style={styles.play}>
           <MissionPlay
             level={levelFromToken(locked)}
-            onFinish={setFinished}
+            onFinish={(game) => {
+              setFinished(game)
+              // The Daily Link keeps today's best score on this phone.
+              if (daily) {
+                void recordDaily(result(game).score).then(() =>
+                  queryClient.invalidateQueries({ queryKey: dailyQueryKey() }),
+                )
+              }
+            }}
             tip="Free play. Drag back, let go to launch. A longer pull flies farther."
           />
           <CoinGeckoAttribution fetchedAt={market.fetchedAt} live={market.live} />

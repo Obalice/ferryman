@@ -5,6 +5,7 @@ import { ActionButton } from '@/components/action-button'
 import { Mark } from '@/components/mark'
 import { CoinGeckoAttribution } from '@/components/coingecko-attribution'
 import { theme } from '@/constants/theme'
+import { DailyCard } from '@/features/daily/daily-card'
 import { MarketList } from '@/features/market/market-list'
 import { useMarket } from '@/features/market/use-market'
 import { WalletCard } from '@/features/wallet/wallet-card'
@@ -49,7 +50,6 @@ export default function HomeScreen() {
           <Text style={styles.boardArrow}>›</Text>
         </Pressable>
 
-        <Text style={styles.heading}>{"TODAY'S CARGO"}</Text>
         {loading ? <Text style={styles.body}>Loading prices...</Text> : null}
         {market && !market.live ? (
           <View style={styles.notice}>
@@ -61,6 +61,11 @@ export default function HomeScreen() {
         ) : null}
         {market ? (
           <>
+            <DailyCard
+              onPick={(token) => router.push({ params: { daily: '1', id: token.id }, pathname: '/mission/[id]' })}
+              tokens={market.tokens}
+            />
+            <Text style={styles.heading}>{"TODAY'S CARGO"}</Text>
             <MarketList
               onPick={(token) => router.push({ params: { id: token.id }, pathname: '/mission/[id]' })}
               tokens={market.tokens}

@@ -15,7 +15,7 @@ import Svg, {
   Text as SvgText,
 } from 'react-native-svg'
 import { theme } from '@/constants/theme'
-import { EARTH, FIELD, GameState, LAUNCH, MAX_PULL, MOON, posOf, pull, TRAVEL } from '@/game/engine'
+import { chainBonus, EARTH, FIELD, GameState, LAUNCH, MAX_PULL, MOON, posOf, pull, TRAVEL } from '@/game/engine'
 
 const STARS = (() => {
   let seed = 7
@@ -156,9 +156,13 @@ export function Field({ game, height, now, width }: { game: GameState; height: n
       .join(' ')
   }, [game.status, game.rings])
 
+  const chained = flash?.kind === 'parked' && game.streak >= 2
+  const sparks = chained || flash?.kind === 'destroyed' ? 14 : 9
   const flashLabel = flash
     ? flash.kind === 'parked'
-      ? 'PARKED'
+      ? chained
+        ? `CHAIN x${game.streak}  +${chainBonus(game.streak)}`
+        : 'PARKED'
       : flash.kind === 'destroyed'
         ? 'DESTROYED'
         : flash.how.toUpperCase()
@@ -316,10 +320,38 @@ export function Field({ game, height, now, width }: { game: GameState; height: n
             strokeWidth={0.3 + (1 - flashAge) * 0.8}
             opacity={1 - flashAge}
           />
+          {flash.kind !== 'missed'
+            ? // A burst: sparks fly out from a park, and wider and faster from a crash or a chain.
+              Array.from({ length: sparks }, (_, i) => {
+                const angle = (i / sparks) * Math.PI * 2 + (i % 2 ? 0.25 : 0)
+                const reach = (i % 2 ? 9 : 14) * (chained ? 1.5 : 1) * (1 - Math.pow(1 - flashAge, 3))
+                return (
+                  <Circle
+                    key={i}
+                    cx={flash.x + Math.cos(angle) * reach}
+                    cy={flash.y + Math.sin(angle) * reach}
+                    r={(i % 3 ? 0.7 : 1.1) * (1 - flashAge * 0.6)}
+                    fill={i % 3 === 0 ? '#FFFFFF' : flashColor}
+                    opacity={1 - flashAge}
+                  />
+                )
+              })
+            : null}
+          {chained ? (
+            <Circle
+              cx={flash.x}
+              cy={flash.y}
+              r={2 + flashAge * 22}
+              fill="none"
+              stroke={theme.cyan}
+              strokeWidth={0.5}
+              opacity={(1 - flashAge) * 0.8}
+            />
+          ) : null}
           <SvgText
             x={Math.max(24, Math.min(FIELD.w - 24, flash.x))}
             y={Math.max(10, flash.y - 6 - flashAge * 8)}
-            fontSize={6}
+            fontSize={chained ? 7.5 : 6}
             fontWeight="bold"
             fill={flashColor}
             opacity={Math.min(1, (1 - flashAge) * 2)}

@@ -16,6 +16,8 @@ After each mission a debrief explains, in plain language and with the day's actu
 
 It is built for a phone: you aim by dragging back and letting go, like a pool shot. Missions are free play: there is no limit on satellites, so a miss costs time and points, never the run.
 
+Parking satellites back to back without a miss builds a chain that pays more each time. The **Daily Link** picks one cargo a day, the same for every player, and keeps your best score for the day.
+
 The name comes from the old stories, where a ferryman carried travelers across the river for one small coin, an obol. Here the river is the gap between worlds and the fare is a payment.
 
 > Status: test build for the Long Tail hackathon (Seeker Mobile Apps track). Built from 9 December 2026.

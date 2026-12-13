@@ -84,6 +84,8 @@ export type Outcome =
   | { kind: 'destroyed'; by: CrashKind; x: number; y: number }
 
 export interface GameState {
+  /** Points earned from chains so far. */
+  bonus: number
   drag: Drag | null
   elapsed: number
   last: (Outcome & { at: number }) | null
@@ -100,6 +102,8 @@ export interface GameState {
   shot: Shot | null
   startedAt: number | null
   status: 'playing' | 'won'
+  /** Satellites parked in a row without a miss. The second in a row starts a chain. */
+  streak: number
 }
 
 export function posOf(o: Mover, tSeconds: number): Point {
@@ -119,6 +123,7 @@ export function segHit(ax: number, ay: number, bx: number, by: number, cx: numbe
 
 export function init(level: Level, message = ''): GameState {
   return {
+    bonus: 0,
     drag: null,
     elapsed: 0,
     last: null,
@@ -132,6 +137,7 @@ export function init(level: Level, message = ''): GameState {
     shot: null,
     startedAt: null,
     status: 'playing',
+    streak: 0,
   }
 }
 
@@ -217,8 +223,11 @@ function describeMiss(s: GameState, x: number, y: number, t: number): Outcome {
   return { how, kind: 'missed', km, x, y }
 }
 
-function messageFor(o: Outcome, done: boolean): string {
-  if (o.kind === 'parked') return done ? 'Link open. The obol crosses.' : 'Parked. Next ring.'
+function messageFor(o: Outcome, done: boolean, streak: number): string {
+  if (o.kind === 'parked') {
+    if (done) return 'Link open. The obol crosses.'
+    return streak >= 2 ? `Chain x${streak}. Keep it going.` : 'Parked. Next ring.'
+  }
   if (o.kind === 'destroyed') {
     if (o.by === 'debris') return 'Destroyed by debris. Time the gap.'
     if (o.by === 'the Moon') return 'Crashed into the Moon. Too much power.'
@@ -234,19 +243,24 @@ function settle(s: GameState, o: Outcome, now: number): GameState {
   let misses = s.misses
   if (o.kind === 'parked') rings = s.rings.map((r, i) => (i === o.ring ? { filled: true, x: o.x, y: o.y } : r))
   else misses += 1
+  // A chain: each satellite parked straight after another, with no miss between, pays more than the last.
+  const streak = o.kind === 'parked' ? s.streak + 1 : 0
+  const bonus = s.bonus + chainBonus(streak)
   const won = rings.every((r) => r.filled)
   const status: GameState['status'] = won ? 'won' : 'playing'
   const next: GameState = {
     ...s,
+    bonus,
     elapsed: s.startedAt === null ? 0 : (now - s.startedAt) / 1000,
     last: { ...o, at: now },
-    message: messageFor(o, won),
+    message: messageFor(o, won, streak),
     misses,
     rings,
     queued: null,
     sat: null,
     shot: null,
     status,
+    streak,
   }
   return status === 'playing' && s.queued ? launch(next, s.queued, now) : next
 }
@@ -286,10 +300,20 @@ export function tick(s: GameState, now: number): GameState {
   return settle(s, describeMiss(s, x, y, t), now)
 }
 
-/** The most a mission can score: a perfect run plus the par bonus. The leaderboard rejects anything higher. */
+/** Points for the satellite that makes a chain `streak` long: nothing for the first, then 100, 200... */
+export function chainBonus(streak: number) {
+  return streak >= 2 ? (streak - 1) * 100 : 0
+}
+
+/**
+ * The most a mission can score: a perfect three-ring run (2,700), the par bonus (500) and a full
+ * chain (300). The leaderboard rejects anything higher, so keep worker/src/index.js in step.
+ */
 export const MAX_SCORE = 3500
 
 export interface Result {
+  /** Chain points included in the score. */
+  bonus: number
   score: number
   stars: 1 | 2 | 3
   underPar: boolean
@@ -297,7 +321,7 @@ export interface Result {
 
 export function result(s: GameState): Result {
   const underPar = s.elapsed <= s.level.par
-  const score = Math.max(100, Math.round(3000 - s.elapsed * 50 - s.misses * 100)) + (underPar ? 500 : 0)
+  const score = Math.max(100, Math.round(2700 - s.elapsed * 50 - s.misses * 100)) + (underPar ? 500 : 0) + s.bonus
   const stars = underPar && s.misses <= 1 ? 3 : underPar || s.misses <= 3 ? 2 : 1
-  return { score, stars, underPar }
+  return { bonus: s.bonus, score, stars, underPar }
 }

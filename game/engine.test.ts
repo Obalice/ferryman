@@ -44,8 +44,32 @@ describe('engine', () => {
     expect(s.status).toBe('won')
     const r = result(s)
     expect(r.stars).toBe(3)
+    expect(r.bonus).toBe(100)
     expect(r.score).toBeGreaterThan(3000)
     expect(r.score).toBeLessThanOrEqual(MAX_SCORE)
+  })
+
+  it('pays a growing chain bonus for parks in a row and resets it on a miss', () => {
+    const three: Level = { ...level, rings: [ring(78, 140), ring(112, 150), ring(100, 110)] }
+    let s = fire(init(three), 78, 140, 1000)
+    expect([s.streak, s.bonus]).toEqual([1, 0])
+    s = fire(s, 112, 150, 3000)
+    expect([s.streak, s.bonus]).toEqual([2, 100])
+    expect(s.message).toBe('Chain x2. Keep it going.')
+    s = fire(s, 150, 200, 5000) // miss
+    expect([s.streak, s.bonus]).toEqual([0, 100])
+    s = fire(s, 100, 110, 7000)
+    expect([s.streak, s.bonus]).toEqual([1, 100])
+
+    // a flawless three-ring run earns the whole chain and still fits under the leaderboard's cap
+    let perfect = init(three)
+    perfect = fire(perfect, 78, 140, 1000)
+    perfect = fire(perfect, 112, 150, 1900)
+    perfect = fire(perfect, 100, 110, 2800)
+    expect(perfect.status).toBe('won')
+    expect(result(perfect).bonus).toBe(300)
+    expect(result(perfect).score).toBeLessThanOrEqual(MAX_SCORE)
+    expect(result({ ...perfect, elapsed: 0 }).score).toBe(MAX_SCORE)
   })
 
   it('says how a shot missed', () => {

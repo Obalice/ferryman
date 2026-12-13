@@ -3,6 +3,7 @@ import { SeekerConnectButton } from '@solana-mobile/seeker-connect-react-native'
 import { getBase58Decoder } from '@solana/kit'
 import { StyleSheet, Text, View } from 'react-native'
 import { ActionButton } from '@/components/action-button'
+import { CountUp } from '@/components/count-up'
 import { useSeekerWallet } from '@/components/seeker-wallet-provider'
 import { theme } from '@/constants/theme'
 import { receiptMemo, receiptText } from '@/features/game/receipt'
@@ -33,10 +34,11 @@ export function MissionDebrief({
           {'★'.repeat(r.stars)}
           <Text style={styles.starsOff}>{'★'.repeat(3 - r.stars)}</Text>
         </Text>
-        <Text style={styles.points}>{r.score.toLocaleString('en-US')}</Text>
+        <CountUp style={styles.points} value={r.score} />
         <Text style={styles.detail}>
           {game.elapsed.toFixed(1)}s · {game.misses} {game.misses === 1 ? 'miss' : 'misses'}
           {r.underPar ? ' · par bonus' : ''}
+          {r.bonus ? ` · chain +${r.bonus}` : ''}
         </Text>
       </View>
 

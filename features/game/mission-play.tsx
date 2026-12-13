@@ -38,12 +38,17 @@ export function MissionPlay({
 
   const lastAt = game.last?.at
   const lastKind = game.last?.kind
+  const streak = game.streak
   useEffect(() => {
     if (!lastAt) return
     const kind =
       lastKind === 'parked' ? Haptics.NotificationFeedbackType.Success : Haptics.NotificationFeedbackType.Warning
     Haptics.notificationAsync(kind).catch(() => {})
-  }, [lastAt, lastKind])
+    // A chain or a crash lands harder than an ordinary park or miss.
+    if ((lastKind === 'parked' && streak >= 2) || lastKind === 'destroyed') {
+      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy).catch(() => {})
+    }
+  }, [lastAt, lastKind, streak])
 
   const fit = Math.min(box.w / FIELD.w, box.h / FIELD.h) || 0
   const width = Math.floor(FIELD.w * fit)
@@ -84,6 +89,9 @@ export function MissionPlay({
   )
 
   const parked = game.rings.filter((r) => r.filled).length
+  // A crash shakes the field for a third of a second.
+  const crashAge = game.last?.kind === 'destroyed' ? now - game.last.at : Infinity
+  const shake = crashAge < 340 ? Math.sin(crashAge / 16) * 5 * (1 - crashAge / 340) : 0
 
   return (
     <View style={styles.wrap}>
@@ -92,7 +100,7 @@ export function MissionPlay({
         onLayout={(e: LayoutChangeEvent) => setBox({ h: e.nativeEvent.layout.height, w: e.nativeEvent.layout.width })}
       >
         {width > 0 ? (
-          <View style={[styles.field, { height, width }]}>
+          <View style={[styles.field, { height, width }, shake ? { transform: [{ translateX: shake }] } : null]}>
             <FieldBackdrop height={height} width={width} />
             <View pointerEvents="none" style={StyleSheet.absoluteFill}>
               <Field game={game} height={height} now={now} width={width} />
@@ -112,6 +120,12 @@ export function MissionPlay({
             {parked}/{game.rings.length}
           </Text>
           <Text style={styles.label}>RINGS</Text>
+        </View>
+        <View style={[styles.stat, styles.divider]}>
+          <Text style={[styles.value, game.streak >= 2 ? { color: theme.cyan } : null]}>
+            x{Math.max(1, game.streak)}
+          </Text>
+          <Text style={styles.label}>CHAIN</Text>
         </View>
         <View style={[styles.stat, styles.divider]}>
           <Text style={styles.value}>{game.misses}</Text>
