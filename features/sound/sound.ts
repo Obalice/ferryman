@@ -27,6 +27,14 @@ let ready = false
 function setup() {
   if (ready) return
   ready = true
+  // Load every effect up front, so the first launch or park is not silent while its file loads.
+  for (const name of Object.keys(SOURCES) as SoundName[]) {
+    try {
+      playerFor(name)
+    } catch {
+      // that effect stays silent
+    }
+  }
   // Play alongside whatever the player already has on, instead of stopping their music.
   setAudioModeAsync({ interruptionMode: 'mixWithOthers', playsInSilentMode: false }).catch(() => {})
   AsyncStorage.getItem(MUTE_KEY)
@@ -39,16 +47,20 @@ function setup() {
     .catch(() => {})
 }
 
+/** A player per effect, made once. */
+function playerFor(name: SoundName) {
+  return (players[name] ??= createAudioPlayer(SOURCES[name]))
+}
+
 export function play(name: SoundName) {
   try {
     setup()
     if (muted) return
-    const player = (players[name] ??= createAudioPlayer(SOURCES[name]))
-    // A finished player sits at its end, so rewind before every play.
-    player
-      .seekTo(0)
-      .then(() => player.play())
-      .catch(() => {})
+    const player = playerFor(name)
+    // A finished player sits at its end, so rewind and play in one go. Waiting for the rewind to
+    // finish before playing dropped the sound whenever the file was still loading.
+    player.seekTo(0).catch(() => {})
+    player.play()
   } catch {
     // no sound is better than a crash
   }
