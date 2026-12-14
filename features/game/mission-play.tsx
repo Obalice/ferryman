@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { LayoutChangeEvent, PanResponder, Pressable, StyleSheet, Text, View } from 'react-native'
 import { theme } from '@/constants/theme'
 import { Field, FieldBackdrop } from '@/features/game/field'
+import { play } from '@/features/sound/sound'
 import { dragCancel, dragMove, dragStart, FIELD, GameState, init, Level, release, tick } from '@/game/engine'
 
 function clock(seconds: number) {
@@ -42,6 +43,7 @@ export function MissionPlay({
   const lastAt = game.last?.at
   const lastKind = game.last?.kind
   const streak = game.streak
+  const won = game.status === 'won'
   useEffect(() => {
     if (!lastAt) return
     const kind =
@@ -51,7 +53,23 @@ export function MissionPlay({
     if ((lastKind === 'parked' && streak >= 2) || lastKind === 'destroyed') {
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy).catch(() => {})
     }
-  }, [lastAt, lastKind, streak])
+    play(
+      won
+        ? 'win'
+        : lastKind === 'parked'
+          ? streak >= 2
+            ? 'chain'
+            : 'park'
+          : lastKind === 'destroyed'
+            ? 'crash'
+            : 'miss',
+    )
+  }, [lastAt, lastKind, streak, won])
+
+  const launched = game.launched
+  useEffect(() => {
+    if (launched > 0) play('launch')
+  }, [launched])
 
   const fit = Math.min(box.w / FIELD.w, box.h / FIELD.h) || 0
   const width = Math.floor(FIELD.w * fit)

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Pressable, StyleProp, Text, TextStyle } from 'react-native'
+import { play } from '@/features/sound/sound'
 
 /**
  * Types a transmission out a few letters at a time. Tap to show it all at once.
@@ -13,7 +14,12 @@ export function TypedText({ style, text }: { style?: StyleProp<TextStyle>; text:
 
   useEffect(() => {
     if (done) return
-    const timer = setInterval(() => setShown((n) => n + 2), 24)
+    let ticks = 0
+    const timer = setInterval(() => {
+      setShown((n) => n + 2)
+      // a soft blip every few letters, like an old radio teletype
+      if (ticks++ % 3 === 0) play('blip')
+    }, 24)
     return () => clearInterval(timer)
   }, [done])
 

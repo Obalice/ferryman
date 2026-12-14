@@ -8,11 +8,13 @@ import { theme } from '@/constants/theme'
 import { DailyCard } from '@/features/daily/daily-card'
 import { MarketList } from '@/features/market/market-list'
 import { useMarket } from '@/features/market/use-market'
+import { setMuted, useMuted } from '@/features/sound/sound'
 import { WalletCard } from '@/features/wallet/wallet-card'
 
 export default function HomeScreen() {
   const router = useRouter()
   const { loading, market, refetch } = useMarket()
+  const muted = useMuted()
 
   return (
     <SafeAreaView style={styles.screen}>
@@ -74,6 +76,17 @@ export default function HomeScreen() {
           </>
         ) : null}
 
+        <Pressable
+          accessibilityLabel={muted ? 'Turn sound on' : 'Turn sound off'}
+          accessibilityRole="button"
+          hitSlop={10}
+          onPress={() => setMuted(!muted)}
+          style={styles.sound}
+          testID="toggle-sound"
+        >
+          <Text style={styles.soundText}>SOUND {muted ? 'OFF' : 'ON'}</Text>
+        </Pressable>
+
         <Text style={styles.footer}>An Obalice game</Text>
       </ScrollView>
     </SafeAreaView>
@@ -111,6 +124,8 @@ const styles = StyleSheet.create({
   },
   noticeText: { color: theme.ink, fontSize: 14, lineHeight: 20 },
   screen: { backgroundColor: theme.bg, flex: 1 },
+  sound: { alignItems: 'center', alignSelf: 'center', justifyContent: 'center', minHeight: 44, paddingHorizontal: 16 },
+  soundText: { color: theme.dim, fontSize: 12, fontWeight: '700', letterSpacing: 1.8 },
   tag: { color: theme.ink, fontSize: 15, textAlign: 'center' },
   title: { color: theme.green, fontSize: 38, fontWeight: '800', letterSpacing: 6 },
 })
