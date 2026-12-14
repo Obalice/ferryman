@@ -55,6 +55,8 @@ function rockPoints(x: number, y: number, r: number, spin: number) {
     .join(' ')
 }
 
+const GOLD = '#FFD27A'
+
 /**
  * The part of the field that never changes: space, stars, the Moon and Earth. It is drawn once and
  * memoised, so the 60-times-a-second redraw only touches the few things that move.
@@ -157,6 +159,10 @@ export function Field({ game, height, now, width }: { game: GameState; height: n
   }, [game.status, game.rings])
 
   const chained = flash?.kind === 'parked' && game.streak >= 2
+  // How far through the launch flash we are (0 to 1), and how long a trail the satellite has earned so far.
+  const launchAge = game.shot ? Math.min(1, (now - game.shot.startedAt) / 260) : 1
+  const tail =
+    game.sat && game.shot ? Math.min(30, Math.hypot(game.sat.x - game.shot.sx, game.sat.y - game.shot.sy)) : 0
   const sparks = chained || flash?.kind === 'destroyed' ? 14 : 9
   const flashLabel = flash
     ? flash.kind === 'parked'
@@ -287,20 +293,68 @@ export function Field({ game, height, now, width }: { game: GameState; height: n
 
       {game.sat && game.shot ? (
         <>
-          <Circle
-            cx={game.sat.x - game.shot.ux * 4}
-            cy={game.sat.y - game.shot.uy * 4}
-            r={1}
-            fill="#B278FF"
-            opacity={0.7}
+          {/* Launch flash: a bright pop and a ring of gold sparks at the pad for the first quarter second. */}
+          {launchAge < 1 ? (
+            <>
+              <Circle
+                cx={LAUNCH.x}
+                cy={LAUNCH.y}
+                r={3 + launchAge * 5}
+                fill="#FFE9B0"
+                opacity={(1 - launchAge) * 0.85}
+              />
+              <Circle
+                cx={LAUNCH.x}
+                cy={LAUNCH.y}
+                r={5 + launchAge * 11}
+                fill="none"
+                stroke={GOLD}
+                strokeWidth={0.9 * (1 - launchAge)}
+                opacity={1 - launchAge}
+              />
+              {Array.from({ length: 8 }, (_, i) => {
+                const angle = (i / 8) * Math.PI * 2 + 0.4
+                const reach = 4 + (i % 2 ? 10 : 15) * (1 - Math.pow(1 - launchAge, 2))
+                return (
+                  <Circle
+                    key={i}
+                    cx={LAUNCH.x + Math.cos(angle) * reach}
+                    cy={LAUNCH.y + Math.sin(angle) * reach}
+                    r={0.9 * (1 - launchAge * 0.5)}
+                    fill={GOLD}
+                    opacity={1 - launchAge}
+                  />
+                )
+              })}
+            </>
+          ) : null}
+          {/* Trail: a fading streak and a string of embers behind the satellite, never reaching back past the pad. */}
+          <Line
+            x1={game.sat.x - game.shot.ux * tail}
+            y1={game.sat.y - game.shot.uy * tail}
+            x2={game.sat.x}
+            y2={game.sat.y}
+            stroke="#B278FF"
+            strokeWidth={1.1}
+            strokeLinecap="round"
+            opacity={0.35}
           />
-          <Circle
-            cx={game.sat.x - game.shot.ux * 8}
-            cy={game.sat.y - game.shot.uy * 8}
-            r={0.7}
-            fill={theme.green}
-            opacity={0.45}
-          />
+          {Array.from({ length: 10 }, (_, i) => {
+            const back = ((i + 1) / 10) * tail
+            const wobble = Math.sin(i * 12.9898 + t * 22) * 0.7 * (i / 10)
+            const fade = 1 - (i + 1) / 11
+            return (
+              <Circle
+                key={i}
+                cx={game.sat!.x - game.shot!.ux * back - game.shot!.uy * wobble}
+                cy={game.sat!.y - game.shot!.uy * back + game.shot!.ux * wobble}
+                r={0.45 + fade * 1.0}
+                fill={i % 3 === 0 ? '#FFFFFF' : i % 3 === 1 ? '#B278FF' : theme.green}
+                opacity={fade * 0.9}
+              />
+            )
+          })}
+          <Circle cx={game.sat.x} cy={game.sat.y} r={5} fill="rgba(178,120,255,0.18)" />
           <Satellite
             x={game.sat.x}
             y={game.sat.y}
