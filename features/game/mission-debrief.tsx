@@ -4,21 +4,25 @@ import { getBase58Decoder } from '@solana/kit'
 import { StyleSheet, Text, View } from 'react-native'
 import { ActionButton } from '@/components/action-button'
 import { CountUp } from '@/components/count-up'
+import { Sparkline } from '@/components/sparkline'
 import { useSeekerWallet } from '@/components/seeker-wallet-provider'
 import { theme } from '@/constants/theme'
 import { receiptMemo, receiptText } from '@/features/game/receipt'
 import { postScore } from '@/features/leaderboard/api'
 import { short } from '@/features/wallet/wallet-card'
 import { GameState, result } from '@/game/engine'
-import { lessons, Token } from '@/game/market'
+import { Call, lessons, Token } from '@/game/market'
 
 /** After the link opens: what today's numbers meant, then the wallet-signed delivery receipt. */
 export function MissionDebrief({
+  call = null,
   fetchedAt,
   game,
   live,
   token,
 }: {
+  /** The player's market call before launch, if they made one. */
+  call?: Call | null
   fetchedAt: string | null
   game: GameState
   live: boolean
@@ -39,14 +43,16 @@ export function MissionDebrief({
           {game.elapsed.toFixed(1)}s · {game.misses} {game.misses === 1 ? 'miss' : 'misses'}
           {r.underPar ? ' · par bonus' : ''}
           {r.bonus ? ` · chain +${r.bonus}` : ''}
+          {r.call ? ` · market call +${r.call}` : ''}
         </Text>
       </View>
 
       <Text style={styles.heading}>WHAT THE MARKET DID TO YOUR MISSION</Text>
-      {lessons(token).map((lesson) => (
+      {lessons(token, call).map((lesson) => (
         <View key={lesson.term} style={styles.card}>
           <Text style={styles.term}>{lesson.term.toUpperCase()}</Text>
           <Text style={styles.title}>{lesson.title}</Text>
+          {lesson.spark ? <Sparkline prices={lesson.spark} /> : null}
           <Text style={styles.body}>{lesson.body}</Text>
         </View>
       ))}

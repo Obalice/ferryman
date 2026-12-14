@@ -11,6 +11,7 @@ Ferryman is a Seeker game about getting a payment across a gap. You launch relay
 | 24h high-low range        | Debris sweeping your lanes      | A choppy day                          |
 | 24h range, scaled by time | The "at risk in transit" figure | Why a slow link favors a stable asset |
 | Distance from $1.00       | Shown for stablecoins           | What a peg is                         |
+| 7-day price line          | The market call before launch   | A day versus a trend                  |
 
 After each mission a debrief explains, in plain language and with the day's actual numbers, what the market did to the field you just flew. Then you sign a delivery receipt with your wallet.
 
@@ -30,7 +31,8 @@ _To add before submission: cargo list, a mission in flight, the debrief, the wal
 
 CoinGecko data is the level designer. Nothing about a mission's difficulty is hand-tuned per token.
 
-- The app calls one endpoint through our backend: `GET /coins/markets` (`vs_currency=usd`, a fixed list of Solana-ecosystem coin ids, `price_change_percentage=24h`). We use `current_price`, `price_change_percentage_24h`, `total_volume`, `market_cap`, `high_24h` and `low_24h`.
+- The app calls one endpoint through our backend: `GET /coins/markets` (`vs_currency=usd`, a fixed list of Solana-ecosystem coin ids, `price_change_percentage=24h,7d`, `sparkline=true`). We use `current_price`, `price_change_percentage_24h`, `price_change_percentage_7d_in_currency`, `sparkline_in_7d`, `total_volume`, `market_cap`, `high_24h` and `low_24h`.
+- **Market call:** before launch the player guesses whether the token is up or down over the last 7 days. The answer and the week's price line are revealed once they commit, a right call adds to the score, and the debrief explains how today's move compares with the week's.
 - [`game/market.ts`](game/market.ts) turns those fields into a mission: ring drift, ring radius, debris count, and the debrief text. The mapping is deterministic and unit-tested in [`game/market.test.ts`](game/market.test.ts), including a test that every generated mission can be completed.
 - The cargo list on the home screen shows each token's price and 24h change and previews what they will do to the mission ("2 drifting · 1 debris").
 - Prices refresh every 60 seconds on the cargo list. Once a mission begins it keeps the snapshot it was briefed with, and no refresh touches the screen until the player is back on the list.

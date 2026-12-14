@@ -24,12 +24,22 @@ const isToken = (t: unknown): t is Token => {
   )
 }
 
+/** The weekly fields are optional extras: keep them only when they are well formed. */
+function tidy(token: Token): Token {
+  const spark = Array.isArray(token.spark) ? token.spark.filter((p) => typeof p === 'number' && Number.isFinite(p)) : []
+  return {
+    ...token,
+    change7d: typeof token.change7d === 'number' ? token.change7d : null,
+    spark: spark.length >= 2 ? spark : undefined,
+  }
+}
+
 export async function fetchMarket(apiUrl = AppConfig.apiUrl): Promise<Market> {
   if (!apiUrl) throw new Error('This build is not connected to the price service yet.')
   const response = await fetch(`${apiUrl}/v1/markets`)
   if (!response.ok) throw new Error(`The price service answered ${response.status}`)
   const body = (await response.json()) as { fetchedAt?: string; tokens?: unknown[] }
-  const tokens = (body.tokens ?? []).filter(isToken)
+  const tokens = (body.tokens ?? []).filter(isToken).map(tidy)
   if (tokens.length === 0) throw new Error('The price service returned no tokens')
   return { fetchedAt: body.fetchedAt ?? null, live: true, tokens }
 }

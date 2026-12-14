@@ -86,6 +86,8 @@ export type Outcome =
 export interface GameState {
   /** Points earned from chains so far. */
   bonus: number
+  /** Points carried in from a correct market call made before launch. */
+  callBonus: number
   drag: Drag | null
   elapsed: number
   last: (Outcome & { at: number }) | null
@@ -121,9 +123,10 @@ export function segHit(ax: number, ay: number, bx: number, by: number, cx: numbe
   return Math.hypot(cx - (ax + dx * t), cy - (ay + dy * t)) <= radius
 }
 
-export function init(level: Level, message = ''): GameState {
+export function init(level: Level, message = '', callBonus = 0): GameState {
   return {
     bonus: 0,
+    callBonus,
     drag: null,
     elapsed: 0,
     last: null,
@@ -305,15 +308,21 @@ export function chainBonus(streak: number) {
   return streak >= 2 ? (streak - 1) * 100 : 0
 }
 
+/** Points for calling the week's direction correctly before launch. */
+export const CALL_BONUS = 200
+
 /**
- * The most a mission can score: a perfect three-ring run (2,700), the par bonus (500) and a full
- * chain (300). The leaderboard rejects anything higher, so keep worker/src/index.js in step.
+ * The most a mission can score: a perfect three-ring run (2,700), the par bonus (500), a full chain
+ * (300) and a correct market call (200). The leaderboard rejects anything higher, so keep
+ * worker/src/index.js in step.
  */
-export const MAX_SCORE = 3500
+export const MAX_SCORE = 3700
 
 export interface Result {
   /** Chain points included in the score. */
   bonus: number
+  /** Market-call points included in the score. */
+  call: number
   score: number
   stars: 1 | 2 | 3
   underPar: boolean
@@ -321,7 +330,8 @@ export interface Result {
 
 export function result(s: GameState): Result {
   const underPar = s.elapsed <= s.level.par
-  const score = Math.max(100, Math.round(2700 - s.elapsed * 50 - s.misses * 100)) + (underPar ? 500 : 0) + s.bonus
+  const score =
+    Math.max(100, Math.round(2700 - s.elapsed * 50 - s.misses * 100)) + (underPar ? 500 : 0) + s.bonus + s.callBonus
   const stars = underPar && s.misses <= 1 ? 3 : underPar || s.misses <= 3 ? 2 : 1
-  return { bonus: s.bonus, score, stars, underPar }
+  return { bonus: s.bonus, call: s.callBonus, score, stars, underPar }
 }

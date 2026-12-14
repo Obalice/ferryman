@@ -13,15 +13,18 @@ function clock(seconds: number) {
 
 /** One mission: owns the game state, the frame loop and the touch handling. */
 export function MissionPlay({
+  callBonus = 0,
   level,
   onFinish,
   tip,
 }: {
+  /** Points already earned from the market call; they ride along into the score. */
+  callBonus?: number
   level: Level
   onFinish: (game: GameState) => void
   tip: string
 }) {
-  const [game, setGame] = useState(() => init(level, tip))
+  const [game, setGame] = useState(() => init(level, tip, callBonus))
   const [now, setNow] = useState(() => Date.now())
   const [box, setBox] = useState({ h: 0, w: 0 })
   const scale = useRef(1)
@@ -139,7 +142,7 @@ export function MissionPlay({
         <View style={styles.row}>
           <Pressable
             accessibilityRole="button"
-            onPress={() => setGame(init(level, tip))}
+            onPress={() => setGame(init(level, tip, callBonus))}
             style={[styles.button, styles.secondary]}
           >
             <Text style={styles.secondaryText}>REPLAY</Text>

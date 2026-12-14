@@ -8,7 +8,8 @@
  * 2. It keeps the leaderboard. A score is accepted only with a delivery receipt signed by the wallet
  *    it names, so nobody can post a score under someone else's address.
  *
- * GET  /v1/markets     -> { source, fetchedAt, tokens: [{ id, symbol, name, price, change24h, volume, marketCap, high24h, low24h }] }
+ * GET  /v1/markets     -> { source, fetchedAt, tokens: [{ id, symbol, name, price, change24h, change7d, volume, marketCap, high24h, low24h, spark }] }
+ *                         spark is the 7-day hourly price line thinned to 28 points
  * GET  /v1/leaderboard -> { entries: [{ address, score, cargo, at }] }   best score per wallet, highest first
  * POST /v1/scores      <- { address, message, signature }                 -> { rank, best, entries }
  */
@@ -32,8 +33,9 @@ const CACHE_SECONDS = 60
 const BOARD_KEY = 'board:v1'
 const BOARD_KEEP = 100
 const BOARD_SHOW = 25
-/** A perfect run plus the par bonus (see MAX_SCORE in game/engine.ts). */
-const MAX_SCORE = 3500
+/** A perfect run, the par bonus, a full chain and a correct market call (see MAX_SCORE in game/engine.ts). */
+const SPARK_POINTS = 28
+const MAX_SCORE = 3700
 
 const CORS = {
   'access-control-allow-headers': 'content-type',
@@ -103,6 +105,18 @@ async function verify(address, message, signature) {
   }
 }
 
+/** Thin CoinGecko's 7-day hourly price line (about 168 points) to a few dozen, always keeping the newest. */
+export function thin(prices) {
+  if (!Array.isArray(prices)) return []
+  const clean = prices.filter((p) => typeof p === 'number' && Number.isFinite(p))
+  if (clean.length <= SPARK_POINTS) return clean.map((p) => Number(p.toPrecision(6)))
+  const out = []
+  for (let i = 0; i < SPARK_POINTS; i++) {
+    out.push(Number(clean[Math.round((i * (clean.length - 1)) / (SPARK_POINTS - 1))].toPrecision(6)))
+  }
+  return out
+}
+
 async function readBoard(env) {
   const rows = await env.BOARD.get(BOARD_KEY, 'json')
   return Array.isArray(rows) ? rows : []
@@ -167,8 +181,8 @@ export default {
       ids: IDS.join(','),
       order: 'market_cap_desc',
       per_page: String(IDS.length),
-      price_change_percentage: '24h',
-      sparkline: 'false',
+      price_change_percentage: '24h,7d',
+      sparkline: 'true',
       vs_currency: 'usd',
     })
 
@@ -190,12 +204,17 @@ export default {
       .filter((r) => r && typeof r.current_price === 'number')
       .map((r) => ({
         change24h: r.price_change_percentage_24h ?? 0,
+        change7d:
+          typeof r.price_change_percentage_7d_in_currency === 'number'
+            ? r.price_change_percentage_7d_in_currency
+            : null,
         high24h: r.high_24h ?? r.current_price,
         id: r.id,
         low24h: r.low_24h ?? r.current_price,
         marketCap: r.market_cap ?? 0,
         name: r.name,
         price: r.current_price,
+        spark: thin(r.sparkline_in_7d?.price),
         symbol: r.symbol,
         volume: r.total_volume ?? 0,
       }))

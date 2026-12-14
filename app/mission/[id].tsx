@@ -10,8 +10,9 @@ import { MissionDebrief } from '@/features/game/mission-debrief'
 import { MissionPlay } from '@/features/game/mission-play'
 import { Market, useMarket } from '@/features/market/use-market'
 import { dailyQueryKey, recordDaily } from '@/features/daily/daily'
-import { GameState, result } from '@/game/engine'
-import { briefing, levelFromToken, pct, Token, usd } from '@/game/market'
+import { MarketCall } from '@/features/game/market-call'
+import { CALL_BONUS, GameState, result } from '@/game/engine'
+import { briefing, Call, levelFromToken, pct, Token, usd, weekTrend } from '@/game/market'
 
 export default function MissionScreen() {
   const router = useRouter()
@@ -24,6 +25,7 @@ export default function MissionScreen() {
   const market = begun?.market ?? latest
   const locked = begun?.token ?? null
   const [finished, setFinished] = useState<GameState | null>(null)
+  const [call, setCall] = useState<Call | null>(null)
   const token = locked ?? market?.tokens.find((t) => t.id === id) ?? null
 
   return (
@@ -55,7 +57,7 @@ export default function MissionScreen() {
         <Text style={styles.body}>{market ? 'That cargo is not on today’s list.' : 'Loading prices...'}</Text>
       ) : finished ? (
         <ScrollView contentContainerStyle={styles.scroll}>
-          <MissionDebrief fetchedAt={market.fetchedAt} game={finished} live={market.live} token={token} />
+          <MissionDebrief call={call} fetchedAt={market.fetchedAt} game={finished} live={market.live} token={token} />
           <CoinGeckoAttribution fetchedAt={market.fetchedAt} live={market.live} />
           <Pressable accessibilityRole="button" onPress={() => router.back()} style={styles.secondary}>
             <Text style={styles.secondaryText}>BACK TO CARGO</Text>
@@ -64,6 +66,7 @@ export default function MissionScreen() {
       ) : locked ? (
         <View style={styles.play}>
           <MissionPlay
+            callBonus={call && call === weekTrend(locked)?.direction ? CALL_BONUS : 0}
             level={levelFromToken(locked)}
             onFinish={(game) => {
               setFinished(game)
@@ -84,6 +87,7 @@ export default function MissionScreen() {
             <Text style={styles.report}>MISSION REPORT</Text>
             <TypedText key={token.id} style={styles.body} text={briefing(token)} />
           </View>
+          <MarketCall call={call} onCall={setCall} token={token} />
           <CoinGeckoAttribution fetchedAt={market.fetchedAt} live={market.live} />
           <Pressable
             accessibilityRole="button"

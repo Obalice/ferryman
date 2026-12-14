@@ -74,7 +74,7 @@ export default function HomeScreen() {
           </>
         ) : null}
 
-        <Text style={styles.footer}>An Obalice game · Test build</Text>
+        <Text style={styles.footer}>An Obalice game</Text>
       </ScrollView>
     </SafeAreaView>
   )

@@ -1,7 +1,7 @@
 // Runs the Worker in plain Node with a fake CoinGecko, cache and KV:  node --test worker/test.mjs
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import worker, { base58Decode, readReceipt } from './src/index.js'
+import worker, { base58Decode, readReceipt, thin } from './src/index.js'
 
 const B58 = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz'
 function base58Encode(bytes) {
@@ -64,6 +64,7 @@ test('base58 round-trips, including leading zeros', () => {
 test('markets: sends the pro key header and trims the CoinGecko response', async () => {
   const realFetch = globalThis.fetch
   let seen
+  const week = Array.from({ length: 168 }, (_, i) => 140 + i / 10)
   globalThis.fetch = async (url, init) => {
     seen = { headers: init.headers, url: String(url) }
     return Response.json([
@@ -75,6 +76,8 @@ test('markets: sends the pro key header and trims the CoinGecko response', async
         market_cap: 8e10,
         name: 'Solana',
         price_change_percentage_24h: 3.2,
+        price_change_percentage_7d_in_currency: 7.1,
+        sparkline_in_7d: { price: week },
         symbol: 'sol',
         total_volume: 4e9,
       },
@@ -87,24 +90,34 @@ test('markets: sends the pro key header and trims the CoinGecko response', async
     assert.equal(res.status, 200)
     assert.match(seen.url, /^https:\/\/pro-api\.coingecko\.com\/api\/v3\/coins\/markets\?/)
     assert.match(seen.url, /vs_currency=usd/)
+    assert.match(seen.url, /sparkline=true/)
     assert.equal(seen.headers['x-cg-pro-api-key'], 'test-key')
-    assert.deepEqual(body.tokens, [
-      {
-        change24h: 3.2,
-        high24h: 153,
-        id: 'solana',
-        low24h: 146,
-        marketCap: 8e10,
-        name: 'Solana',
-        price: 150,
-        symbol: 'sol',
-        volume: 4e9,
-      },
-    ])
+    assert.equal(body.tokens.length, 1)
+    const { spark, ...rest } = body.tokens[0]
+    assert.deepEqual(rest, {
+      change24h: 3.2,
+      change7d: 7.1,
+      high24h: 153,
+      id: 'solana',
+      low24h: 146,
+      marketCap: 8e10,
+      name: 'Solana',
+      price: 150,
+      symbol: 'sol',
+      volume: 4e9,
+    })
+    assert.equal(spark.length, 28)
+    assert.equal(spark[0], 140)
+    assert.equal(spark[27], 156.7)
     assert.ok(!JSON.stringify(body).includes('test-key'))
   } finally {
     globalThis.fetch = realFetch
   }
+})
+
+test('thin: copes with a missing or short price line', () => {
+  assert.deepEqual(thin(undefined), [])
+  assert.deepEqual(thin([1, 2, null, 3]), [1, 2, 3])
 })
 
 test('markets: says so when no key is configured', async () => {

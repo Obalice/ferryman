@@ -12,12 +12,16 @@ import { EARTH, FIELD, LAUNCH, Level, MOON, Mover, Rock, segHit } from '@/game/e
 /** The fields the app uses from CoinGecko's /coins/markets response, as served by the backend. */
 export interface Token {
   change24h: number
+  /** 7-day price change in percent, when the backend has it. */
+  change7d?: number | null
   high24h: number
   id: string
   low24h: number
   marketCap: number
   name: string
   price: number
+  /** The last 7 days of prices, oldest first, thinned to a few dozen points. */
+  spark?: number[]
   symbol: string
   volume: number
 }
@@ -208,12 +212,29 @@ export function briefing(token: Token): string {
 
 export interface Lesson {
   body: string
+  /** A 7-day price line to draw with the lesson. */
+  spark?: number[]
   term: string
   title: string
 }
 
 /** The debrief: what each number was today and what it did to the mission the player just flew. */
-export function lessons(token: Token): Lesson[] {
+export type Call = 'up' | 'down'
+
+/** Which way the token went over the last 7 days, or null when the backend sent no weekly data. */
+export function weekTrend(token: Token): { changePct: number; direction: Call } | null {
+  const spark = token.spark ?? []
+  const changePct =
+    typeof token.change7d === 'number'
+      ? token.change7d
+      : spark.length >= 2 && spark[0] > 0
+        ? (spark[spark.length - 1] / spark[0] - 1) * 100
+        : null
+  if (changePct === null || !Number.isFinite(changePct)) return null
+  return { changePct, direction: changePct >= 0 ? 'up' : 'down' }
+}
+
+export function lessons(token: Token, call: Call | null = null): Lesson[] {
   const r = read(token)
   const sym = token.symbol.toUpperCase()
   const level = levelFromToken(token)
@@ -235,6 +256,22 @@ export function lessons(token: Token): Lesson[] {
           : `${sym} moved only ${pct(r.volatilityPct)} in the last 24 hours, so your rings stayed put. On a bigger day they would swing.`,
       term: 'Volatility',
       title: `${pct(r.volatilityPct)} in 24 hours`,
+    })
+  }
+
+  const week = weekTrend(token)
+  if (week) {
+    const sameWay = week.direction === (token.change24h >= 0 ? 'up' : 'down')
+    const verdict = call
+      ? call === week.direction
+        ? `You called ${call}, and you were right. `
+        : `You called ${call}. `
+      : ''
+    out.push({
+      body: `${verdict}${sym} is ${week.direction} ${pct(Math.abs(week.changePct))} over the last 7 days and ${token.change24h >= 0 ? 'up' : 'down'} ${pct(Math.abs(token.change24h))} today. ${sameWay ? 'Today agrees with the week.' : 'Today points the other way from the week.'} One day is noise as often as it is news, which is why people read both before calling a trend.`,
+      spark: token.spark && token.spark.length >= 2 ? token.spark : undefined,
+      term: 'Trend',
+      title: `${week.direction === 'up' ? 'Up' : 'Down'} ${pct(Math.abs(week.changePct))} on the week`,
     })
   }
 

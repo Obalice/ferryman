@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  CALL_BONUS,
   dragMove,
   dragStart,
   FLIGHT_MS,
@@ -69,7 +70,9 @@ describe('engine', () => {
     expect(perfect.status).toBe('won')
     expect(result(perfect).bonus).toBe(300)
     expect(result(perfect).score).toBeLessThanOrEqual(MAX_SCORE)
-    expect(result({ ...perfect, elapsed: 0 }).score).toBe(MAX_SCORE)
+    expect(result({ ...perfect, elapsed: 0 }).score).toBe(MAX_SCORE - CALL_BONUS)
+    expect(result({ ...perfect, callBonus: CALL_BONUS, elapsed: 0 }).score).toBe(MAX_SCORE)
+    expect(result(init(three, '', CALL_BONUS)).call).toBe(CALL_BONUS)
   })
 
   it('says how a shot missed', () => {
