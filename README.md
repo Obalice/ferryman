@@ -23,7 +23,20 @@ Sound effects are short synthesized tones made for this game, and can be turned 
 
 The name comes from the old stories, where a ferryman carried travelers across the river for one small coin, an obol. Here the river is the gap between worlds and the fare is a payment.
 
-> Status: test build for the Long Tail hackathon (Seeker Mobile Apps track). Built from 9 December 2026.
+> Built for the Long Tail hackathon (Seeker Mobile Apps with CoinGecko Data), 9 to 15 December 2026.
+
+## Try it
+
+**Download the APK:** [latest release](https://github.com/Obalice/ferryman/releases/latest) (`app-release.apk`).
+
+1. On a Solana Seeker (or any Android phone with a Mobile Wallet Adapter wallet), open the release page and download `app-release.apk`.
+2. Open the file to install it. Android will ask you to allow installs from your browser or file manager; allow it once.
+3. Open **Ferryman**. Prices load on their own; there is nothing to configure and no account to create.
+4. Tap **Connect**, then pick any cargo. Make the market call, tap **Begin**, and drag back and let go to launch.
+5. After the link opens, tap **Debrief**, then **Sign delivery receipt**. Signing is free and puts your score on the leaderboard.
+6. **Record it on Solana** is optional. It sends a real mainnet memo transaction, so the wallet needs a little SOL for the network fee (a fraction of a cent).
+
+You can fly missions without connecting a wallet; the wallet is only needed to sign and record. The app talks to a small hosted backend for prices and the leaderboard, so a judge does not need a CoinGecko key to run it.
 
 ## Screenshots
 
@@ -90,11 +103,10 @@ No key goes in `.env` or anywhere in the app. `.env` holds only the backend URL.
 ### 3. Release APK
 
 ```bash
-npx expo prebuild -p android
-cd android && ./gradlew assembleRelease
+npx expo run:android --variant release
 ```
 
-See the Solana Mobile [publishing guide](https://docs.solanamobile.com/dapp-store/intro) for signing.
+This builds, installs and opens the standalone app. The APK is written to `android/app/build/outputs/apk/release/app-release.apk`. The hackathon build is signed with the debug keystore; see the Solana Mobile [publishing guide](https://docs.solanamobile.com/dapp-store/intro) for store signing.
 
 ## Tests
 
