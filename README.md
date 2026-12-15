@@ -27,7 +27,13 @@ The name comes from the old stories, where a ferryman carried travelers across t
 
 ## Screenshots
 
-_To add before submission: cargo list, a mission in flight, the debrief, the wallet signing sheet, and the leaderboard._
+|                                              Cargo list: live prices set each mission                                              |                                                 Market call and the 7-day price line                                                 |                                                    A satellite in flight                                                     |
+| :--------------------------------------------------------------------------------------------------------------------------------: | :----------------------------------------------------------------------------------------------------------------------------------: | :--------------------------------------------------------------------------------------------------------------------------: |
+| <img src="docs/screenshots/cargo.png" width="240" alt="Cargo list with live CoinGecko prices and a difficulty tag for each token"> | <img src="docs/screenshots/market-call.png" width="240" alt="Mission report with a correct market call and a seven day price chart"> | <img src="docs/screenshots/flight.png" width="240" alt="A satellite flying toward a target ring between Earth and the Moon"> |
+
+|                                                   Link open                                                    |                                             Debrief: what the market did                                              |                                               Leaderboard                                               |
+| :------------------------------------------------------------------------------------------------------------: | :-------------------------------------------------------------------------------------------------------------------: | :-----------------------------------------------------------------------------------------------------: |
+| <img src="docs/screenshots/link-open.png" width="240" alt="Three parked satellites linking Earth to the Moon"> | <img src="docs/screenshots/debrief.png" width="240" alt="Debrief with score and lessons on peg, trend and liquidity"> | <img src="docs/screenshots/leaderboard.png" width="240" alt="Leaderboard with one wallet-signed score"> |
 
 ## How Coingecko API is used
 
