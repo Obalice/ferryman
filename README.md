@@ -25,6 +25,8 @@ The name comes from the old stories, where a ferryman carried travelers across t
 
 > Built for the Long Tail hackathon (Seeker Mobile Apps with CoinGecko Data), 9 to 15 December 2026.
 
+**Demo video (2:16):** https://youtu.be/QS51EpEhVkE
+
 ## Try it
 
 **Download the APK:** [latest release](https://github.com/Obalice/ferryman/releases/latest) (`app-release.apk`).
