@@ -63,7 +63,7 @@ CoinGecko data is the level designer. Nothing about a mission's difficulty is ha
 
 ## How Solana Mobile is used
 
-- Started from the official `expo-kit-minimal` template (`npx solana-mobile@latest create`), a native Expo / React Native app. There is no web view.
+- Built on the official `expo-kit-minimal` template from Solana Mobile's templates (one of the templates `npx solana-mobile@latest create` offers), a native Expo / React Native app. There is no web view.
 - **Connect** uses Seeker Connect (`@solana-mobile/seeker-connect-react-native`) through the template's `SeekerWalletProvider`, with the native `SeekerConnectButton`. It works with the Seeker's Seed Vault Wallet and with other Mobile Wallet Adapter wallets.
 - **Sign:** after a link opens, the player signs a plain-text delivery receipt (`signMessages`). The receipt names the cargo, the CoinGecko price and timestamp it was flown at, the result, and the signer. Signing is free and moves no funds.
 - **On-chain record (optional):** "Record it on Solana" sends a Memo-program transaction with a compact version of the receipt (`signAndSendTransactions`). The app runs on mainnet, because that is the network the Seeker wallet works on, so this is a real transaction and costs the usual network fee (a fraction of a cent).
@@ -78,6 +78,10 @@ You need Node 22+, an Android development environment, and a wallet on the devic
 npx -y solana-mobile@latest doctor   # checks your Android setup
 npm install
 ```
+
+To run the app from source without deploying anything, skip step 1 and point the app at the hosted backend in step 2: `EXPO_PUBLIC_FERRYMAN_API=https://ferryman-api.daniel-forbes.workers.dev`. That is the same backend the release APK uses.
+
+On Windows, a first Android build can fail with "Filename longer than 260 characters". The fix that worked for this project: enable Windows long paths (the `LongPathsEnabled` registry setting), install CMake 3.31.6 from Android Studio's SDK Tools, add `android.cmakeVersion=3.31.6` to `%USERPROFILE%\.gradle\gradle.properties`, and delete `android\app\.cxx` before rebuilding.
 
 ### 1. Backend (holds the CoinGecko key and the leaderboard)
 
@@ -116,7 +120,7 @@ npm run test:worker   # the backend, run in Node against a fake CoinGecko and fa
 npm run ci      # type check, lint, format check, tests, Android prebuild
 ```
 
-The engine ([`game/engine.ts`](game/engine.ts)) is pure functions, so whole games are played out in tests without a device. Wallet flows on a real device are covered by the template's `e2e/` scripts and by hand.
+The engine ([`game/engine.ts`](game/engine.ts)) is pure functions, so whole games are played out in tests without a device. The wallet flows (connect, sign, the mainnet memo transaction and the signed leaderboard post) were checked by hand on a Solana Seeker. The template's `e2e/` scripts are included but were not part of that check.
 
 ## Project layout
 
